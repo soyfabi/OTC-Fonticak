@@ -868,8 +868,8 @@ return {
             end
             local hud = panels.interfaceHUD
             local box = hud and hud:recursiveGetChildById('sizeBox')
-            if box and box.setCurrentIndex then
-                box:setCurrentIndex(index, true)
+            if box then
+                box:setCurrentOptionByData(index, true)
             end
         end
     },
@@ -917,14 +917,9 @@ return {
     crosshair                         = {
         value = 'default',
         action = function(value, options, controller, panels, extraWidgets)
-            local crossPath = '/images/game/crosshair/'
-            local newValue = value
-            if newValue == 'disabled' then
-                newValue = nil
-            end
-
-            panels.gameMapPanel:setCrosshairTexture(newValue and crossPath .. newValue or nil)
-            panels.interface:recursiveGetChildById('crosshair'):setCurrentOptionByData(newValue, true)
+            local texture = value and value ~= 'disabled' and '/images/game/crosshair/' .. value or nil
+            panels.gameMapPanel:setCrosshairTexture(texture)
+            panels.interface:recursiveGetChildById('crosshair'):setCurrentOptionByData(value, true)
         end
     },
     nativeCursor = {

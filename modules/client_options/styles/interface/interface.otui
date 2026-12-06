@@ -138,7 +138,7 @@ UIWidget
       color: #c0c0c0ff
       anchors.verticalCenter: parent.verticalCenter
 
-    OptionsComboBox
+    OptionsPreviewComboBox
       id: crosshair
       width: 120
       margin-left: 10
@@ -160,7 +160,7 @@ UIWidget
       color: #c0c0c0ff
       anchors.verticalCenter: parent.verticalCenter
 
-    OptionsComboBox
+    OptionsPreviewComboBox
       id: frames
       width: 120
       margin-left: 10

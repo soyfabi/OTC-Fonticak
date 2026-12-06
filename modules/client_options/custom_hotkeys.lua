@@ -982,7 +982,7 @@ end
 
 -- New and editing actions
 function newCustomHotkeyAction()
-  local menu = g_ui.createWidget('PopupMenu')
+  local menu = g_ui.createWidget('OptionsComboBoxPopupMenu')
   menu:setGameMenu(true)
   menu:addOption(tr('Assign Spell'), function() assignSpellDialog(nil) end)
   menu:addSeparator()
@@ -993,7 +993,7 @@ function newCustomHotkeyAction()
 end
 
 function editCustomHotkeyAction(row)
-  local menu = g_ui.createWidget('PopupMenu')
+  local menu = g_ui.createWidget('OptionsComboBoxPopupMenu')
   menu:setGameMenu(true)
 
   local isSpell = (row.actionType == HOTKEY_ACTION.SPELL)

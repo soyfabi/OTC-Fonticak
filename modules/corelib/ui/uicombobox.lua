@@ -132,11 +132,18 @@ function UIComboBox:onMousePress(mousePos, mouseButton)
         local option = menu:addOption(v.text, function()
             self:setCurrentOption(v.text)
         end)
+        if option and self.onPopupOptionCreate then
+            self:onPopupOptionCreate(option, v.data)
+        end
         if self.markSelectedMenuOption and i == self.currentIndex and option then
             option:setOn(true)
         end
     end
-    menu:setWidth(self:getWidth())
+    local width = self:getWidth()
+    if self.fitMenuWidth then
+        width = math.max(width, menu:getWidth())
+    end
+    menu:setWidth(width)
     menu:display({
         x = self:getX(),
         y = self:getY() + self:getHeight()

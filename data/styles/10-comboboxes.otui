@@ -183,25 +183,44 @@ QtComboBox < UIComboBox
   $disabled:
     image-clip: 0 40 91 20
 
-# Option lists use framed rows so adjacent choices remain visually distinct.
 OptionsComboBoxPopupMenuButton < QtComboBoxPopupMenuButton
-  image-source: /images/ui/panel_flat_border
-  image-border: 1
   font: Verdana Bold-11px
+  image-source: /images/ui/2pixel_up_frame_borderimage_dark
+  image-border: 2
+
+  $hover !disabled:
+    image-source: /images/ui/2pixel-up-frame-borderimage
+
+  $pressed !disabled:
+    image-source: /images/ui/2pixel_up_frame_borderimage_dark_reversed
 
 OptionsComboBoxPopupMenu < QtComboBoxPopupMenu
-  image-source: /images/ui/combobox_new
+  image-source: /images/ui/2pixel_up_frame_borderimage_dark
+  image-clip: 0 0 100 100
+  padding: 2
 
 OptionsComboBox < QtComboBox
-  size: 91 20
   font: Verdana Bold-11px
+  &fitMenuWidth: true
 
-OptionsClassicComboBoxPopupMenuButton < ComboBoxPopupMenuButton
-  image-source: /images/ui/panel_flat_border
-  image-border: 1
+OptionsPreviewComboBoxPopupMenuButton < OptionsComboBoxPopupMenuButton
+  height: 40
 
-OptionsClassicComboBoxPopupMenu < ComboBoxPopupMenu
-  image-source: /images/ui/combobox_square
+  UIWidget
+    id: preview
+    phantom: true
+    size: 32 32
+    anchors.right: parent.right
+    anchors.verticalCenter: parent.verticalCenter
+    margin-right: 5
+
+OptionsPreviewComboBoxPopupMenu < OptionsComboBoxPopupMenu
+
+OptionsPreviewComboBox < OptionsComboBox
+
+OptionsClassicComboBoxPopupMenuButton < OptionsComboBoxPopupMenuButton
+
+OptionsClassicComboBoxPopupMenu < OptionsComboBoxPopupMenu
 
 OptionsClassicComboBox < ComboBox
-  size: 91 20
+  &fitMenuWidth: true

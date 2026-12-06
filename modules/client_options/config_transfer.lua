@@ -690,7 +690,8 @@ local function promptImport(categoryId)
         runImportWithConfirmation(payload, categoryId, tr('Import Config'))
     end)
     inputBox:addLabel(tr('Choose a JSON file from configs/export:'))
-    inputBox:addComboBox(nil, unpack(files))
+    local fileSelector = inputBox:addComboBox(nil, unpack(files))
+    fileSelector:setStyle('OptionsClassicComboBox')
     inputBox:display()
 end
 
@@ -789,7 +790,7 @@ local function promptDownloadHash()
 end
 
 local function showCategoryMenu(mode)
-    local menu = g_ui.createWidget('PopupMenu')
+    local menu = g_ui.createWidget('OptionsComboBoxPopupMenu')
     menu:setGameMenu(true)
 
     for _, category in ipairs(CATEGORIES) do

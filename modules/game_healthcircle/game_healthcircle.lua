@@ -825,7 +825,6 @@ chooseStatsBarDimension = nil
 chooseStatsBarPlacement = nil
 distFromCenScrollbar = nil
 opacityScrollbar = nil
-sizeBox = nil
 
 local arcStyleConfigs = {
     [0] = { prefix = "" },
@@ -930,7 +929,6 @@ function addToOptionsModule()
     chooseStatsBarPlacement = optionPanel:recursiveGetChildById('chooseStatsBarPlacement')
     distFromCenScrollbar = optionPanel:recursiveGetChildById('distFromCenScrollbar')
     opacityScrollbar = optionPanel:recursiveGetChildById('opacityScrollbar')
-    sizeBox = optionPanel:recursiveGetChildById('sizeBox')
 
     if chooseSkillComboBox and #(chooseSkillComboBox.options or {}) == 0 then
         chooseSkillComboBox:addOption('Magic Level', 'magic')
@@ -968,19 +966,6 @@ function addToOptionsModule()
     end
 
     skillsLoaded = true
-
-    if sizeBox and #(sizeBox.options or {}) == 0 then
-        sizeBox:addOption(tr('Small Size'), 1)
-        sizeBox:addOption(tr('Default Size'), 2)
-        sizeBox:addOption(tr('Large Size'), 3)
-    end
-    if sizeBox then
-        local idx = g_settings.getNumber('sizeBox')
-        if idx < 1 or idx > 3 then
-            idx = currentArcStyle + 1
-        end
-        sizeBox:setCurrentIndex(idx)
-    end
 
     setArcStyle(currentArcStyle)
 end
@@ -1059,6 +1044,5 @@ function destroyOptionsModule()
     opacityScrollbar = nil
     chooseStatsBarDimension = nil
     chooseStatsBarPlacement = nil
-    sizeBox = nil
     optionPanel = nil
 end

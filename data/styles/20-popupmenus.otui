@@ -29,6 +29,8 @@ PopupMenuSeparator < UIWidget
   height: 1
   phantom: true
 
+OptionsComboBoxPopupMenuSeparator < PopupMenuSeparator
+
 PopupMenu < UIPopupMenu
   width: 80
   image-source: /images/ui/3pixel_frame_borderimage

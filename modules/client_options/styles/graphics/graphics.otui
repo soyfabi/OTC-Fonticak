@@ -1,17 +1,10 @@
-GraphicsComboBoxPopupMenu < UIPopupMenu
-  image-source: /images/ui/menubox
-  image-border: 3
-  padding: 3
+GraphicsComboBoxPopupMenu < OptionsComboBoxPopupMenu
 
-GraphicsComboBoxPopupMenuButton < UIButton
-  height: 20
+GraphicsComboBoxPopupMenuButton < OptionsComboBoxPopupMenuButton
   ttf-font: Inter-Medium
   ttf-font-size: 11
-  text-align: left
   text-offset: 15 0
   color: #cecece
-  border-width-bottom: 1
-  border-color: #303030
   icon-source: /images/ui/icon-arrow7x7-right
   icon-rect: 3 6 7 7
   icon-color: #ffffff00
@@ -19,11 +12,6 @@ GraphicsComboBoxPopupMenuButton < UIButton
   $on:
     color: #ffffff
     icon-color: #ffffff
-    background-color: #ffffff12
-
-  $hover !disabled:
-    color: #ffffff
-    background-color: #ffffff26
 
 GraphicsComboBox < OptionsComboBox
   &markSelectedMenuOption: true

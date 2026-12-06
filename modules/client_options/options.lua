@@ -459,17 +459,22 @@ local function setupComboBox()
     local hdScaleCombobox = panels.graphicsPanel:recursiveGetChildById('hdScale')
     local floorViewModeCombobox = panels.graphicsEffectsPanel:recursiveGetChildById('floorViewMode')
     local framesRarityCombobox = panels.interface:recursiveGetChildById('frames')
-    local vocationPresetsCombobox = panels.keybindsPanel:recursiveGetChildById('list')
     local listKeybindsPanel = panels.keybindsPanel:recursiveGetChildById('list')
     local mouseControlModeCombobox = panels.generalPanel:recursiveGetChildById('mouseControlMode')
     local lootControlModeCombobox = panels.generalPanel:recursiveGetChildById('lootControlMode')
 
-    for k, v in pairs({ { 'Disabled', 'disabled' }, { 'Default', 'default' }, { 'Full', 'full' }, { 'Animation', 'animation' } }) do
+    for _, v in ipairs({ { 'Disabled', 'disabled' }, { 'Default', 'default' }, { 'Full', 'full' }, { 'Animation', 'animation' } }) do
         crosshairCombo:addOption(v[1], v[2])
     end
 
-    crosshairCombo.onOptionChange = function(comboBox, option)
-        setOption('crosshair', comboBox:getCurrentOption().data)
+    crosshairCombo.onPopupOptionCreate = function(_, row, value)
+        if value ~= 'disabled' then
+            row:getChildById('preview'):setImageSource('/images/game/crosshair/' .. value)
+        end
+    end
+
+    crosshairCombo.onOptionChange = function(_, _, value)
+        setOption('crosshair', value)
     end
 
     mouseControlModeCombobox:addOption('Regular Controls', 0)
@@ -533,8 +538,8 @@ local function setupComboBox()
         sizeBox:addOption(tr('Small Size'), 1)
         sizeBox:addOption(tr('Default Size'), 2)
         sizeBox:addOption(tr('Large Size'), 3)
-        sizeBox.onOptionChange = function(comboBox, option)
-            setOption('sizeBox', comboBox.currentIndex)
+        sizeBox.onOptionChange = function(_, _, value)
+            setOption('sizeBox', value)
         end
     end
 
@@ -558,12 +563,26 @@ local function setupComboBox()
         setOption('floorViewMode', comboBox:getCurrentOption().data)
     end
 
-    for k, v in pairs({ { 'None', 'none' }, { 'Frames', 'frames' }, { 'Corners', 'corners' } }) do
+    for _, v in ipairs({ { 'None', 'none' }, { 'Frames', 'frames' }, { 'Corners', 'corners' } }) do
         framesRarityCombobox:addOption(v[1], v[2])
     end
 
-    framesRarityCombobox.onOptionChange = function(comboBox, option)
-        setOption('framesRarity', comboBox:getCurrentOption().data)
+    local lootPreviewImages = {
+        none = '/images/ui/item',
+        frames = '/images/ui/rarity_frames',
+        corners = '/images/ui/containerslot-coloredges'
+    }
+    framesRarityCombobox.onPopupOptionCreate = function(_, row, value)
+        local preview = row:getChildById('preview')
+        if value ~= 'none' then
+            -- Use the same blue rarity for both marking styles.
+            preview:setImageClip(torect('64 0 32 32'))
+        end
+        preview:setImageSource(lootPreviewImages[value])
+    end
+
+    framesRarityCombobox.onOptionChange = function(_, _, value)
+        setOption('framesRarity', value)
     end
 
     local profileCombobox = panels.misc:recursiveGetChildById('profile')

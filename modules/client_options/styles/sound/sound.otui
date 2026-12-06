@@ -10,7 +10,7 @@ UIWidget
     color: #c0c0c0ff
     anchors.top: parent.top
 
-  QtComboBox
+  OptionsComboBox
     id: soundDevice
     width: 280
     anchors.verticalCenter: soundDeviceLabel.verticalCenter
