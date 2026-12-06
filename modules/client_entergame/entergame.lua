@@ -1221,7 +1221,7 @@ function EnterGame.loadStartupData()
 end
 
 function EnterGame.firstShow()
-	EnterGame.show()
+	EnterGame.show(true)
 	EnterGame.loadStartupData()
 end
 
@@ -1470,7 +1470,7 @@ function EnterGame.postShowCreatureBoost()
 	}), onRecvInfo, false)
 end
 
-function EnterGame.show()
+function EnterGame.show(immediate)
 	if g_game.isOnline() or CharacterList.isVisible() then
 		return
 	end
@@ -1487,9 +1487,6 @@ function EnterGame.show()
 		background.serverLogo:show()
 	end
 
-	-- Fade the window in (appear effect on launch and whenever we return to the login screen).
-	-- Hiding stays synchronous so the login<->character-list transitions (e.g. ESC) are not blocked
-	-- by a window that is still "visible" mid-fade.
 	if enterGame:getChildById("rememberEmailBox"):isChecked() and G.account and G.account ~= "" then
 		enterGame:getChildById("accountNameTextEdit"):setText(G.account)
 	end
@@ -1501,7 +1498,11 @@ function EnterGame.show()
 	enterGame:show()
 	enterGame:raise()
 	enterGame:focus()
-	g_effects.fadeIn(enterGame, 80)
+	if immediate == true then
+		enterGame:setOpacity(1)
+	else
+		g_effects.fadeIn(enterGame, 80)
+	end
 end
 
 function EnterGame.hide()

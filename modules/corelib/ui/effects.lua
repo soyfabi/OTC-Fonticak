@@ -20,7 +20,7 @@ function g_effects.fadeIn(widget, time, elapsed)
     end
 end
 
-function g_effects.fadeOut(widget, time, elapsed)
+function g_effects.fadeOut(widget, time, elapsed, onFinish)
     if not elapsed then
         elapsed = 0
     end
@@ -32,10 +32,13 @@ function g_effects.fadeOut(widget, time, elapsed)
     widget:setOpacity(math.max((time - elapsed) / time, 0))
     if elapsed < time then
         widget.fadeEvent = scheduleEvent(function()
-            g_effects.fadeOut(widget, time, elapsed + 30)
+            g_effects.fadeOut(widget, time, elapsed + 30, onFinish)
         end, 30)
     else
         widget.fadeEvent = nil
+        if onFinish then
+            onFinish()
+        end
     end
 end
 
