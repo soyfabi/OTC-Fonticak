@@ -116,7 +116,6 @@ LockedPreyPanel < Panel
     anchors.right: parent.right
     height: 64
     margin-top: 8
-    @onClick: modules.game_store.toggle()
 
     UIWidget
       id: shopPermButton
@@ -125,7 +124,7 @@ LockedPreyPanel < Panel
       image-source: /images/game/prey/button-get-permanent-slot
       size: 205 67
       image-clip: 0 0 205 67
-      @onClick: modules.game_prey.storeRedirect(0)
+      @onClick: modules.game_prey.storeRedirect()
       @onHoverChange: modules.game_prey.onHover(self)
 
       $pressed:
@@ -1808,7 +1807,7 @@ NewMainWindow
     tooltip: Go to the Store to get more Prey Wildcards!
     image-source: /images/game/prey/button-get-prey-wildcards
     image-clip: 0 0 26 20
-    @onClick: modules.game_prey.storeRedirect(1)
+    @onClick: modules.game_prey.storeRedirect()
 
     $pressed:
       image-clip: 0 20 26 20

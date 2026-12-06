@@ -2812,16 +2812,13 @@ function onPreyInactive(slot, timeUntilFreeReroll, lockType)
 	updatePreyWidget(slot, SLOT_STATE_INACTIVE)
 end
 
-function storeRedirect(offerType)
+function storeRedirect()
 	hide(true)
 
-	if modules.game_store and modules.game_store.openUsefulThings then
-		modules.game_store.openUsefulThings(offerType)
+	if modules.game_store and modules.game_store.openCategory then
+		modules.game_store.openCategory("Prey")
 	else
 		g_game.openStore()
-		scheduleEvent(function()
-			g_game.sendRequestUsefulThings(offerType or 0)
-		end, 250)
 	end
 end
 
