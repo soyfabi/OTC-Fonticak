@@ -1,5 +1,4 @@
-Panel
-  id: background
+LoginBackgroundImage < Panel
   image-source: /images/background
   image-smooth: false
   image-fixed-ratio: true
@@ -9,6 +8,9 @@ Panel
   anchors.bottom: parent.bottom
   margin-top: 1
   focusable: false
+
+LoginBackgroundImage
+  id: background
 
   UIParticles
     id: particles

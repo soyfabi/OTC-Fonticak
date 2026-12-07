@@ -1,8 +1,18 @@
 -- private variables
 local background
+local worldTransition
+local WORLD_TRANSITION_DURATION = 360
 local bgEffectEvent = nil
 local toggleState = true  -- controls which effect  is active
 local timeLoopBackgroundEffect = 5000 -- 5 seconds
+
+local function clearWorldTransition()
+    if worldTransition then
+        g_effects.cancelFade(worldTransition)
+        worldTransition:destroy()
+        worldTransition = nil
+    end
+end
 
 -- public functions
 function init()
@@ -17,23 +27,11 @@ function init()
         modules.client_terminal.syncTerminalShortcutButtons()
     end
 
-    connect(g_game, {
-        onGameStart = hide
-    })
-    connect(g_game, {
-        onGameEnd = show
-    })
     startBackgroundEffectLoop() -- start the background effect loop
 end
 
 function terminate()
-    disconnect(g_game, {
-        onGameStart = hide
-    })
-    disconnect(g_game, {
-        onGameEnd = show
-    })
-
+    clearWorldTransition()
     if bgEffectEvent then
         removeEvent(bgEffectEvent)
         bgEffectEvent = nil
@@ -52,12 +50,24 @@ function hide()
 end
 
 function show()
+    clearWorldTransition()
     background:show()
     local terminalShortcutButton = background:getChildById('terminalShortcutButton')
     if terminalShortcutButton then
         terminalShortcutButton:raise()
     end
     startBackgroundEffectLoop()
+end
+
+function fadeIntoWorld()
+    if not background:isVisible() then
+        return
+    end
+
+    worldTransition = g_ui.createWidget('LoginBackgroundImage', background:getParent())
+    worldTransition:setPhantom(true)
+    hide()
+    g_effects.fadeOut(worldTransition, WORLD_TRANSITION_DURATION, nil, clearWorldTransition)
 end
 
 function getBackground()

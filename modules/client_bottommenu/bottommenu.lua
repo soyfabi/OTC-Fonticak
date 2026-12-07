@@ -39,15 +39,7 @@ local default_info = {
 }
 
 function init()
-    g_ui.importStyle('calendar')
     bottomMenu = g_ui.displayUI('bottommenu')
-
-    calendarWindow = g_ui.createWidget('CalendarGrid', rootWidget)
-    calendarCurrentMonth = calendarWindow:recursiveGetChildById('calendarCurrentMonth')
-    calendarCurrentDate = calendarWindow:recursiveGetChildById('calendarCurrentDate')
-    calendarPrevButton = calendarWindow:recursiveGetChildById('calendarPrevButton')
-    calendarNextButton = calendarWindow:recursiveGetChildById('calendarNextButton')
-    calendarWindow:hide()
 
     showOffWindow = bottomMenu:recursiveGetChildById('showOffWindow')
     showOffWindow.title = showOffWindow:recursiveGetChildById('showOffWindowText')
@@ -100,14 +92,18 @@ end
 
 function terminate()
     bottomMenu:destroy()
-    calendarWindow:destroy()
+    if calendarWindow then
+        onClickCloseCalendar()
+        calendarWindow:destroy()
+        calendarWindow = nil
+    end
 end
 
 function hide()
     bottomMenu:hide()
     bottomMenu:lower()
 
-    if not calendarWindow:isHidden() then
+    if calendarWindow and not calendarWindow:isHidden() then
         onClickCloseCalendar()
     end
 end
@@ -147,6 +143,18 @@ function onClickOnCalendar()
         return
     end
 
+    if not calendarWindow then
+        g_ui.importStyle('calendar')
+        calendarWindow = g_ui.createWidget('CalendarGrid', rootWidget)
+        calendarCurrentMonth = calendarWindow:recursiveGetChildById('calendarCurrentMonth')
+        calendarCurrentDate = calendarWindow:recursiveGetChildById('calendarCurrentDate')
+        calendarPrevButton = calendarWindow:recursiveGetChildById('calendarPrevButton')
+        calendarNextButton = calendarWindow:recursiveGetChildById('calendarNextButton')
+        if eventSchedulerTimestamp then
+            setEventsSchedulerTimestamp(eventSchedulerTimestamp)
+        end
+    end
+
     calendarWindow:show()
     calendarWindow:raise()
     calendarWindow:centerIn('parent')
@@ -166,7 +174,9 @@ end
 
 function setEventsSchedulerTimestamp(time)
     eventSchedulerTimestamp = time
-    calendarCurrentDate:setText(os.date("%Y-%m-%d, %H:%M CET", eventSchedulerTimestamp))
+    if calendarCurrentDate then
+        calendarCurrentDate:setText(os.date("%Y-%m-%d, %H:%M CET", eventSchedulerTimestamp))
+    end
 end
 
 function getCalendarEventWidgetByDay(day, month, year, weekOffset, forceLine)

@@ -550,8 +550,8 @@ function show()
     connect(g_app, {
         onClose = tryExit
     })
-    modules.client_background.hide()
     gameRootPanel:show()
+    modules.client_background.fadeIntoWorld()
     gameRootPanel:focus()
     gameMapPanel:followCreature(g_game.getLocalPlayer())
 

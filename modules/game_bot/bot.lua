@@ -295,7 +295,10 @@ function loadConfigsList()
     g_resources.makeDir("/bot")
     if not g_resources.directoryExists("/bot") then return end
   end
-  createDefaultConfigs()
+  -- The first login refresh installs the bundled configs before listing them.
+  if g_game.isOnline() then
+    createDefaultConfigs()
+  end
   local configs = g_resources.listDirectoryFiles("/bot", false, false)
   configList.onOptionChange = nil
   configList:clearOptions()

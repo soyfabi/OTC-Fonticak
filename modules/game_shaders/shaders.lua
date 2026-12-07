@@ -149,12 +149,9 @@ local registerShader = function(opts, method)
 end
 
 ShaderController = Controller:new()
+local requestedScreenShaders = {}
 
 function ShaderController:onInit()
-    for _, opts in ipairs(CLIENT_SHADERS) do
-        registerShader(opts, 'setupMapShader')
-    end
-
     for _, opts in pairs(MAP_SHADERS) do
         registerShader(opts, 'setupMapShader')
     end
@@ -188,6 +185,7 @@ end
 
 function ShaderController:onTerminate()
     g_shaders.clear()
+    requestedScreenShaders = {}
     Keybind.delete('Windows', 'Open Shader Window')
 end
 
@@ -198,7 +196,11 @@ end
 function ShaderController:onClientComboBoxChange(event)
     local data = event.target:getCurrentOption().data
     if data and data.frag then
-        g_shaders.setScreenShader(event.text)
+        if not requestedScreenShaders[data.name] then
+            registerShader(data, 'setupMapShader')
+            requestedScreenShaders[data.name] = true
+        end
+        g_shaders.setScreenShader(data.name)
     else
         g_shaders.setScreenShader('')
     end
