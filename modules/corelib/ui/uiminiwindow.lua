@@ -727,53 +727,37 @@ function UIMiniWindow.getDropPlaceholder()
     return dropPlaceholder
 end
 
-function UIMiniWindow.destroyDropPlaceholder()
+local function detachDropPlaceholder(placeholder, immediate)
+    local parent = placeholder:getParent()
+    if parent and not parent:isDestroyed() then
+        if immediate then
+            parent:removeChild(placeholder)
+        else
+            parent:animateDragReflow(function() parent:removeChild(placeholder) end)
+        end
+        parent:scheduleSidebarFreeSpaceRefresh()
+    end
+    placeholder._currentSlot = nil
+end
+
+function UIMiniWindow.destroyDropPlaceholder(immediate)
     if dropPlaceholder then
         stopPlaceholderPulse(dropPlaceholder)
-        local p = dropPlaceholder:getParent()
-        if p and not p:isDestroyed() then
-            p:removeChild(dropPlaceholder)
-            if type(p.scheduleSidebarFreeSpaceRefresh) == 'function' then
-                p:scheduleSidebarFreeSpaceRefresh()
-            end
-        end
         if not dropPlaceholder:isDestroyed() then
+            detachDropPlaceholder(dropPlaceholder, immediate)
             dropPlaceholder:destroy()
         end
         dropPlaceholder = nil
     end
 end
 
-local function ensureDropPlaceholder(height)
+local function ensureDropPlaceholder()
     if dropPlaceholder and not dropPlaceholder:isDestroyed() then
-        if height and dropPlaceholder:getHeight() ~= height then
-            dropPlaceholder:setHeight(height)
-        end
-        startPlaceholderPulse(dropPlaceholder)
         return dropPlaceholder
     end
 
-    local ok, widget = pcall(function()
-        return g_ui.createWidget('MiniWindowDropPlaceholder')
-    end)
-    if not ok or not widget then
-        widget = g_ui.createWidget('UIWidget')
-        widget:setId('miniwindowDropPlaceholder')
-        widget:setImageSource('/images/ui/2pixel_up_frame_borderimage_dark_reversed')
-        widget:setImageBorder(2)
-        widget:setImageRepeated(true)
-        widget:setOpacity(0.88)
-        widget:setPhantom(true)
-        widget:setFocusable(false)
-    end
-
-    widget._sidebarPlaceholderWidget = true
-    widget:setPhantom(true)
-    widget:setFocusable(false)
-    if height then
-        widget:setHeight(height)
-    end
-    dropPlaceholder = widget
+    dropPlaceholder = g_ui.createWidget('MiniWindowDropPlaceholder')
+    dropPlaceholder._sidebarPlaceholderWidget = true
     startPlaceholderPulse(dropPlaceholder)
     return dropPlaceholder
 end
@@ -857,7 +841,7 @@ local function determineTargetSlot(container, mousePos, dockables, placeholder)
                 return i
             end
         else
-            local midY = child:getY() + child:getHeight() / 2
+            local midY = container:getDockedY(child) + child:getHeight() / 2
             if mousePos.y < midY then
                 return i
             end
@@ -868,64 +852,29 @@ local function determineTargetSlot(container, mousePos, dockables, placeholder)
 end
 
 local function placePlaceholderAtSlot(container, placeholder, slot, dockables)
-    local count = #dockables
-    if count == 0 then
-        if placeholder:getParent() ~= container then
-            container:insertChild(1, placeholder)
-        else
-            container:moveChildToIndex(placeholder, 1)
-        end
-        placeholder._currentSlot = 1
+    local inContainer = placeholder:getParent() == container
+    if inContainer and placeholder._currentSlot == slot then
         return
     end
 
-    if placeholder._currentSlot == slot and placeholder:getParent() == container then
-        return
+    local targetIndex = 1
+    if dockables[slot] then
+        targetIndex = container:getChildIndex(dockables[slot])
+    elseif #dockables > 0 then
+        targetIndex = container:getChildIndex(dockables[#dockables]) + 1
+    end
+    if inContainer and container:getChildIndex(placeholder) < targetIndex then
+        targetIndex = targetIndex - 1
     end
 
-    local targetIndex
-    if placeholder:getParent() ~= container then
-        if slot <= count then
-            targetIndex = container:getChildIndex(dockables[slot])
+    container:animateDragReflow(function()
+        if inContainer then
+            container:moveChildToIndex(placeholder, targetIndex)
         else
-            targetIndex = container:getChildIndex(dockables[count]) + 1
+            container:insertChild(targetIndex, placeholder)
         end
-        container:insertChild(targetIndex, placeholder)
-    else
-        local cur = placeholder._currentSlot or 1
-        if slot < cur then
-            targetIndex = container:getChildIndex(dockables[slot])
-        elseif slot > cur then
-            if slot <= count then
-                targetIndex = container:getChildIndex(dockables[slot]) - 1
-            else
-                targetIndex = container:getChildIndex(dockables[count])
-            end
-        else
-            return
-        end
-        targetIndex = math.max(1, math.min(targetIndex, container:getChildCount()))
-        container:moveChildToIndex(placeholder, targetIndex)
-    end
+    end)
     placeholder._currentSlot = slot
-end
-
-local function resetContainerDragMargins(container)
-    if not container or container:isDestroyed() then
-        return
-    end
-
-    for _, child in ipairs(container:getChildren()) do
-        if child and not child:isDestroyed() and not child._sidebarFreeSpaceWidget and not child._sidebarPlaceholderWidget then
-            g_effects.cancelValue(child)
-            if child:getMarginTop() ~= 0 then
-                child:setMarginTop(0)
-            end
-            if child:getMarginBottom() ~= 0 then
-                child:setMarginBottom(0)
-            end
-        end
-    end
 end
 
 function UIMiniWindow:onDragEnter(mousePos)
@@ -938,6 +887,7 @@ function UIMiniWindow:onDragEnter(mousePos)
     end
 
     g_effects.cancelMove(self)
+    local oldPos = self:getPosition()
     self.smoothDropActive = nil
     self._fromSidebar = false
     UIMiniWindow.destroyDropPlaceholder()
@@ -952,6 +902,7 @@ function UIMiniWindow:onDragEnter(mousePos)
         self.oldParentDragIndex = parent:getChildIndex(self)
 
         local containerParent = parent:getParent()
+        parent:releaseDragOffset(self)
         parent:removeChild(self)
         if containerParent then
             containerParent:addChild(self)
@@ -963,7 +914,8 @@ function UIMiniWindow:onDragEnter(mousePos)
         if parent.isHorizontalPanel and type(parent.redistributeChildrenWidths) == 'function' then
             parent:redistributeChildrenWidths()
         else
-            local placeholder = ensureDropPlaceholder(self:getHeight())
+            local placeholder = ensureDropPlaceholder()
+            placeholder:setHeight(self:getHeight())
             local targetIndex = math.min(self.oldParentDragIndex, parent:getChildCount() + 1)
             parent:insertChild(targetIndex, placeholder)
             local dockables = getDockableChildren(parent, self)
@@ -982,7 +934,6 @@ function UIMiniWindow:onDragEnter(mousePos)
         end
     end
 
-    local oldPos = self:getPosition()
     self.movingReference = {
         x = mousePos.x - oldPos.x,
         y = mousePos.y - oldPos.y
@@ -995,22 +946,6 @@ function UIMiniWindow:onDragEnter(mousePos)
 end
 
 function UIMiniWindow:onDragLeave(droppedWidget, mousePos)
-    if not self.smoothDropActive then
-        UIMiniWindow.destroyDropPlaceholder()
-    end
-
-    local dropContainer = droppedWidget
-    while dropContainer and not dropContainer:isDestroyed() do
-        if dropContainer:getClassName() == 'UIMiniWindowContainer' then
-            resetContainerDragMargins(dropContainer)
-            break
-        end
-        dropContainer = dropContainer:getParent()
-    end
-    if self.oldParentDrag and not self.oldParentDrag:isDestroyed() then
-        resetContainerDragMargins(self.oldParentDrag)
-    end
-
     local function bounceBackToOrigin()
         if not self.oldParentDrag or self.oldParentDrag:isDestroyed() then
             return false
@@ -1021,8 +956,11 @@ function UIMiniWindow:onDragLeave(droppedWidget, mousePos)
             virtualParent:removeChild(self)
         end
 
-        local insertIdx = math.min(self.oldParentDragIndex or 1, self.oldParentDrag:getChildCount() + 1)
-        self.oldParentDrag:insertChild(insertIdx, self)
+        self.oldParentDrag:animateDragReflow(function()
+            UIMiniWindow.destroyDropPlaceholder(true)
+            local insertIdx = math.min(self.oldParentDragIndex or 1, self.oldParentDrag:getChildCount() + 1)
+            self.oldParentDrag:insertChild(insertIdx, self)
+        end)
         if type(self.oldParentDrag.scheduleSidebarFreeSpaceRefresh) == 'function' then
             self.oldParentDrag:scheduleSidebarFreeSpaceRefresh()
         end
@@ -1070,6 +1008,14 @@ function UIMiniWindow:onDragLeave(droppedWidget, mousePos)
         needsBounce = true
     end
 
+    if not self.smoothDropActive then
+        local returningToPlaceholder = needsBounce and self.oldParentDrag and dropPlaceholder and not dropPlaceholder:isDestroyed()
+            and dropPlaceholder:getParent() == self.oldParentDrag
+        if not returningToPlaceholder then
+            UIMiniWindow.destroyDropPlaceholder()
+        end
+    end
+
     if wantsFloat or stayFloating then
         self:setFloating()
     elseif needsBounce then
@@ -1097,22 +1043,18 @@ end
 function UIMiniWindow:onDragMove(mousePos, mouseMoved)
     local targetContainer = findHoveredContainer(self, mousePos)
     if targetContainer then
-        local placeholder = ensureDropPlaceholder(self:getHeight())
+        local placeholder = ensureDropPlaceholder()
+        local prevParent = placeholder:getParent()
+        if prevParent and prevParent ~= targetContainer then
+            detachDropPlaceholder(placeholder)
+        end
+
         if targetContainer.isHorizontalPanel then
             local availableHeight = targetContainer:getHeight() - targetContainer:getPaddingTop() - targetContainer:getPaddingBottom()
             placeholder:setHeight(availableHeight)
             placeholder:setWidth(self:getWidth())
         else
             placeholder:setHeight(self:getHeight())
-        end
-
-        local prevParent = placeholder:getParent()
-        if prevParent and prevParent ~= targetContainer then
-            prevParent:removeChild(placeholder)
-            placeholder._currentSlot = nil
-            if type(prevParent.scheduleSidebarFreeSpaceRefresh) == 'function' then
-                prevParent:scheduleSidebarFreeSpaceRefresh()
-            end
         end
 
         local dockables = getDockableChildren(targetContainer, self)
@@ -1122,15 +1064,8 @@ function UIMiniWindow:onDragMove(mousePos, mouseMoved)
         if type(targetContainer.scheduleSidebarFreeSpaceRefresh) == 'function' then
             targetContainer:scheduleSidebarFreeSpaceRefresh()
         end
-    else
-        if dropPlaceholder and dropPlaceholder:getParent() then
-            local prevParent = dropPlaceholder:getParent()
-            prevParent:removeChild(dropPlaceholder)
-            dropPlaceholder._currentSlot = nil
-            if type(prevParent.scheduleSidebarFreeSpaceRefresh) == 'function' then
-                prevParent:scheduleSidebarFreeSpaceRefresh()
-            end
-        end
+    elseif dropPlaceholder and not dropPlaceholder:isDestroyed() then
+        detachDropPlaceholder(dropPlaceholder)
     end
 
     local moved = UIWindow.onDragMove(self, mousePos, mouseMoved)

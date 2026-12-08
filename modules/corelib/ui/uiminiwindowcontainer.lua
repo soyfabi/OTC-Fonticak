@@ -4,6 +4,7 @@ UIMiniWindowContainer = extends(UIWidget, 'UIMiniWindowContainer')
 local SIDEBAR_FREE_SPACE_IMAGE = '/images/ui/2pixel_up_frame_borderimage'
 local SIDEBAR_FREE_SPACE_BORDER = 2
 local BOT_WINDOW_COLUMN_WIDTH = 178
+local DRAG_REFLOW_DURATION = 140
 
 -- The bot window forces its column narrower than the default. The horizontal top
 -- bar is sized from the columns below it, so it has to be recomputed afterwards
@@ -71,6 +72,87 @@ end
 UIMiniWindowContainer.isSidebarFreeSpaceWidget = isSidebarFreeSpaceWidget
 UIMiniWindowContainer.isSidebarPlaceholderWidget = isSidebarPlaceholderWidget
 UIMiniWindowContainer.isSidebarSystemWidget = isSidebarSystemWidget
+
+function UIMiniWindowContainer:getDockedY(widget)
+    local entry = widget.dragReflowEntry
+    return widget:getY() - (entry and entry.offset or 0)
+end
+
+function UIMiniWindowContainer:releaseDragOffset(widget)
+    local entry = widget.dragReflowEntry
+    if entry then
+        entry.animation.children[entry] = nil
+        widget.dragReflowEntry = nil
+        widget:setMarginTop(entry.top)
+        widget:setMarginBottom(entry.bottom)
+    end
+end
+
+function UIMiniWindowContainer:animateDragReflow(updatePlaceholder)
+    local layout = self:getLayout()
+    if not layout or not layout:isUIVerticalLayout() then
+        updatePlaceholder()
+        return
+    end
+
+    local animation = self.dragReflow or { children = {} }
+    local previousY = {}
+    for _, child in ipairs(self:getChildren()) do
+        if child:isVisible() and not isSidebarSystemWidget(child) then
+            previousY[child] = child:getY()
+        end
+    end
+
+    updatePlaceholder()
+    layout:update()
+
+    for child, y in pairs(previousY) do
+        if not child:isDestroyed() and child:getParent() == self then
+            local offset = y - self:getDockedY(child)
+            if offset ~= 0 or child.dragReflowEntry then
+                local entry = child.dragReflowEntry or { top = child:getMarginTop(), bottom = child:getMarginBottom() }
+                if entry.animation and entry.animation ~= animation then
+                    entry.animation.children[entry] = nil
+                end
+                entry.animation = animation
+                entry.start = offset
+                child.dragReflowEntry = entry
+                animation.children[entry] = child
+            end
+        end
+    end
+    if not next(animation.children) then
+        return
+    end
+
+    self.dragReflow = animation
+    g_effects.animateValue(animation, 1, 0, DRAG_REFLOW_DURATION, function(progress)
+        if self:isDestroyed() then
+            return
+        end
+        layout:disableUpdates()
+        for entry, child in pairs(animation.children) do
+            if child:isDestroyed() then
+                animation.children[entry] = nil
+            elseif progress == 0 or child:getParent() ~= self then
+                self:releaseDragOffset(child)
+            else
+                -- Opposite margins move this window without changing the space it occupies.
+                    local offset = math.floor(entry.start * progress + 0.5)
+                    if entry.offset ~= offset then
+                        entry.offset = offset
+                        child:setMarginTop(entry.top + offset)
+                        child:setMarginBottom(entry.bottom - offset)
+                    end
+            end
+        end
+        layout:enableUpdates()
+        layout:update()
+        if progress == 0 then
+            self.dragReflow = nil
+        end
+    end)
+end
 
 local function sumVisibleChildrenHeight(children)
     local sumHeight = 0
@@ -466,20 +548,6 @@ function UIMiniWindowContainer:onDrop(widget, mousePos)
             end
         end
 
-        -- Collapse drag preview margins before layout; leftover top/bottom
-        -- margin looks like permanent empty space between docked windows.
-        for _, child in ipairs(self:getChildren()) do
-            if child and not child:isDestroyed() and not isSidebarSystemWidget(child) then
-                g_effects.cancelValue(child)
-                if child:getMarginTop() ~= 0 then
-                    child:setMarginTop(0)
-                end
-                if child:getMarginBottom() ~= 0 then
-                    child:setMarginBottom(0)
-                end
-            end
-        end
-
         local targetPos
         if hasPlaceholder then
             targetPos = placeholder:getPosition()
@@ -505,7 +573,7 @@ function UIMiniWindowContainer:onDrop(widget, mousePos)
 
         g_effects.moveTo(widget, targetPos, 95, function()
             if UIMiniWindow and UIMiniWindow.destroyDropPlaceholder then
-                UIMiniWindow.destroyDropPlaceholder()
+                UIMiniWindow.destroyDropPlaceholder(hasPlaceholder)
             end
 
             if not widget or widget:isDestroyed() or not widget.smoothDropActive then
@@ -531,17 +599,6 @@ function UIMiniWindowContainer:onDrop(widget, mousePos)
             widget._origOpacity = nil
             widget.smoothDropActive = nil
             signalcall(widget.onContainerChanged, widget, self)
-
-            for _, child in ipairs(self:getChildren()) do
-                if child and not child:isDestroyed() and not isSidebarSystemWidget(child) then
-                    if child:getMarginTop() ~= 0 then
-                        child:setMarginTop(0)
-                    end
-                    if child:getMarginBottom() ~= 0 then
-                        child:setMarginBottom(0)
-                    end
-                end
-            end
         end)
 
         return true
