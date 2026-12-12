@@ -377,8 +377,9 @@ void UIWidget::drawText(const Rect& screenCoords)
     const auto scaledEnd = screenCoords.bottomRight().scale(m_fontScale) + scaledOffset;
     const Rect coords(scaledOrigin, scaledEnd);
 
-    if (screenCoords != m_textCachedScreenCoords) {
+    if (screenCoords != m_textCachedScreenCoords || smooth != m_textCachedSmooth) {
         m_textCachedScreenCoords = screenCoords;
+        m_textCachedSmooth = smooth;
 
         if (hasEventListener(EVENT_TEXT_CLICK) || hasEventListener(EVENT_TEXT_HOVER))
             cacheRectToWord();

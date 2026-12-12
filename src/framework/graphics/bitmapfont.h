@@ -100,6 +100,8 @@ private:
     Size m_glyphSpacing;
     TexturePtr m_texture;
     TexturePtr m_smoothTexture;
+    uint32_t m_smoothTextureRevision{ 0 };
+    bool m_smoothTextureChecked{ false };
     std::string m_bitmapTextureFile;
     Rect m_glyphsTextureCoords[256];
     Size m_glyphsSize[256];

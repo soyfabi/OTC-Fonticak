@@ -1039,6 +1039,7 @@ protected:
 
     float m_fontScale{ 1.f };
     bool m_smoothFontZoom{ false };
+    bool m_textCachedSmooth{ false };
 
     uint16_t m_textOverflowLength{ 0 };
     CoordsBufferPtr m_textUnderline;

@@ -1,5 +1,5 @@
 CreatureButton < UICreatureButton
-  height: 20
+  height: 23
   margin-bottom: 5
 
   UICreature
@@ -64,7 +64,7 @@ CreatureButton < UICreatureButton
 
   Label
     id: label
-    height: 13
+    height: 17
     anchors.left: skull.right
     anchors.right: iconsMonsterSlot3.left
     anchors.top: creature.top
@@ -79,4 +79,5 @@ CreatureButton < UICreatureButton
     anchors.left: spacer.right
     anchors.right: parent.right
     anchors.top: label.bottom
+    margin-top: 2
     phantom: true

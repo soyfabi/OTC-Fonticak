@@ -95,16 +95,19 @@ void BitmapFont::load(const OTMLNodePtr& fontNode)
 
 const TexturePtr& BitmapFont::getSmoothTexture()
 {
-    if (m_smoothTexture)
-        return m_smoothTexture;
     if (m_bitmapTextureFile.empty())
         return m_texture;
 
+    const auto revision = m_texture->getReloadRevision();
+    if (m_smoothTextureChecked && m_smoothTextureRevision == revision)
+        return m_smoothTexture ? m_smoothTexture : m_texture;
+
+    m_smoothTextureChecked = true;
+    m_smoothTextureRevision = revision;
+    m_smoothTexture.reset();
     const auto source = Image::load(m_bitmapTextureFile);
-    if (!source || source->getBpp() != 4) {
-        m_bitmapTextureFile.clear();
+    if (!source || source->getBpp() != 4)
         return m_texture;
-    }
 
     // Prefilter at twice the resolution so nearest-only backends also get
     // intermediate coverage at glyph edges when text is enlarged.
