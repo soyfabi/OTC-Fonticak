@@ -33,6 +33,18 @@
 static thread_local std::vector<Point> s_glyphsPositions(1);
 static thread_local std::vector<int>   s_lineWidths(1);
 
+namespace {
+constexpr int SmoothFontResolution = 2;
+
+Rect glyphSampleRect(const Rect& rect, const AtlasRegion* region, bool smooth)
+{
+    Rect result = smooth ? Rect(rect.topLeft() * SmoothFontResolution, rect.size() * SmoothFontResolution) : rect;
+    if (region)
+        result.translate(region->x, region->y);
+    return result;
+}
+}
+
 void BitmapFont::load(const OTMLNodePtr& fontNode)
 {
     const auto& textureNode = fontNode->at("texture");
@@ -48,6 +60,7 @@ void BitmapFont::load(const OTMLNodePtr& fontNode)
     m_texture = g_textures.getTexture(textureFile, false);
     if (!m_texture)
         return;
+    m_bitmapTextureFile = textureFile;
     m_texture->create();
 
     const Size textureSize = m_texture->getSize();
@@ -78,6 +91,55 @@ void BitmapFont::load(const OTMLNodePtr& fontNode)
         m_glyphsOffset[glyph] = Point(0, 0);
         m_glyphsAdvance[glyph] = 0;
     }
+}
+
+const TexturePtr& BitmapFont::getSmoothTexture()
+{
+    if (m_smoothTexture)
+        return m_smoothTexture;
+    if (m_bitmapTextureFile.empty())
+        return m_texture;
+
+    const auto source = Image::load(m_bitmapTextureFile);
+    if (!source || source->getBpp() != 4) {
+        m_bitmapTextureFile.clear();
+        return m_texture;
+    }
+
+    // Prefilter at twice the resolution so nearest-only backends also get
+    // intermediate coverage at glyph edges when text is enlarged.
+    const auto filtered = std::make_shared<Image>(source->getSize() * SmoothFontResolution);
+    for (int y = 0; y < filtered->getHeight(); ++y) {
+        const int nearY = y / 2;
+        const int farY = std::clamp(nearY + (y % 2 == 0 ? -1 : 1), 0, source->getHeight() - 1);
+        for (int x = 0; x < filtered->getWidth(); ++x) {
+            const int nearX = x / 2;
+            const int farX = std::clamp(nearX + (x % 2 == 0 ? -1 : 1), 0, source->getWidth() - 1);
+            const uint8_t* samples[] = {
+                source->getPixel(nearX, nearY), source->getPixel(farX, nearY),
+                source->getPixel(nearX, farY), source->getPixel(farX, farY)
+            };
+            constexpr int weights[] = {9, 3, 3, 1};
+            int alpha = 0;
+            int rgb[3]{};
+            for (int i = 0; i < 4; ++i) {
+                const int coverage = samples[i][3] * weights[i];
+                alpha += coverage;
+                for (int channel = 0; channel < 3; ++channel)
+                    rgb[channel] += samples[i][channel] * coverage;
+            }
+            const uint8_t pixel[] = {
+                static_cast<uint8_t>(alpha ? rgb[0] / alpha : 0),
+                static_cast<uint8_t>(alpha ? rgb[1] / alpha : 0),
+                static_cast<uint8_t>(alpha ? rgb[2] / alpha : 0),
+                static_cast<uint8_t>((alpha + 8) / 16)
+            };
+            filtered->setPixel(x, y, pixel);
+        }
+    }
+    m_smoothTexture = std::make_shared<Texture>(filtered);
+    m_smoothTexture->setSmooth(true);
+    return m_smoothTexture;
 }
 
 void BitmapFont::drawText(const std::string_view text, const Point& startPos, const Color& color)
@@ -178,11 +240,13 @@ std::vector<std::pair<Rect, Rect>> BitmapFont::getDrawTextCoords(const std::stri
 
 void BitmapFont::fillTextCoords(const CoordsBufferPtr& coords, const std::string_view text,
                                 const Size& textBoxSize, const Fw::AlignmentFlag align, const Rect& screenCoords,
-                                const std::vector<Point>& glyphsPositions) const noexcept
+                                const std::vector<Point>& glyphsPositions, bool smooth) const noexcept
 {
     coords->clear();
-    if (!screenCoords.isValid() || !m_texture)
+    const auto& texture = smooth ? m_smoothTexture : m_texture;
+    if (!screenCoords.isValid() || !texture)
         return;
+    const auto* region = texture->getAtlasRegion();
 
     const int textLength = static_cast<int>(text.length());
 
@@ -201,8 +265,6 @@ void BitmapFont::fillTextCoords(const CoordsBufferPtr& coords, const std::string
         dx = (screenCoords.width() - textBoxSize.width()) / 2;
     }
 
-    const AtlasRegion* region = m_texture->getAtlasRegion();
-
     for (int i = 0; i < textLength; ++i) {
         const int glyph = static_cast<uint8_t>(text[i]);
         if (glyph < 32) continue;
@@ -216,21 +278,20 @@ void BitmapFont::fillTextCoords(const CoordsBufferPtr& coords, const std::string
         if (!clipAndTranslateGlyph(glyphScreenCoords, glyphTextureCoords, screenCoords))
             continue;
 
-        if (region)
-            glyphTextureCoords.translate(region->x, region->y);
-
-        coords->addRect(glyphScreenCoords, glyphTextureCoords);
+        coords->addRect(glyphScreenCoords, glyphSampleRect(glyphTextureCoords, region, smooth));
     }
 }
 
 void BitmapFont::fillTextColorCoords(std::vector<std::pair<Color, CoordsBufferPtr>>& colorCoords, const std::string_view text,
                                      const std::vector<std::pair<int, Color>> textColors,
                                      const Size& textBoxSize, const Fw::AlignmentFlag align,
-                                     const Rect& screenCoords, const std::vector<Point>& glyphsPositions) const noexcept
+                                     const Rect& screenCoords, const std::vector<Point>& glyphsPositions, bool smooth) const noexcept
 {
     colorCoords.clear();
-    if (!screenCoords.isValid() || !m_texture)
+    const auto& texture = smooth ? m_smoothTexture : m_texture;
+    if (!screenCoords.isValid() || !texture)
         return;
+    const auto* region = texture->getAtlasRegion();
 
     const int textLength = static_cast<int>(text.length());
     const int textColorsSize = static_cast<int>(textColors.size());
@@ -288,10 +349,7 @@ void BitmapFont::fillTextColorCoords(std::vector<std::pair<Color, CoordsBufferPt
         if (!clipAndTranslateGlyph(glyphScreenCoords, glyphTextureCoords, screenCoords))
             continue;
 
-        if (const AtlasRegion* region = m_texture->getAtlasRegion())
-            glyphTextureCoords.translate(region->x, region->y);
-
-        coords->addRect(glyphScreenCoords, glyphTextureCoords);
+        coords->addRect(glyphScreenCoords, glyphSampleRect(glyphTextureCoords, region, smooth));
     }
 
     colorCoords.reserve(colorCoordsMap.size());

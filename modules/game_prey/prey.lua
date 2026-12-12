@@ -692,6 +692,12 @@ function init()
 	end
 
 	preyTracker = g_ui.createWidget("PreyTracker", modules.game_interface.getRightPanel())
+	for _, row in ipairs(preyTracker.contentsPanel:getChildren()) do
+		local label = row:getChildById("creatureName")
+		if label then
+			g_effects.bindNameHoverZoom(label, row)
+		end
+	end
 
 	preyTracker:setup()
 	preyTracker:setContentMinimumHeight(49)
