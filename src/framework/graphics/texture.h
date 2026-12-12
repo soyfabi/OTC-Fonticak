@@ -24,6 +24,7 @@
 
 #include "declarations.h"
 #include <framework/core/timer.h>
+#include <atomic>
 
 class Texture
 {
@@ -55,6 +56,7 @@ public:
     const AtlasRegion* getAtlasRegion() const;
 
     ticks_t getTime() const { return m_time; }
+    uint32_t getReloadRevision() const { return m_reloadRevision.load(std::memory_order_acquire); }
     uint32_t getId() const { return m_id; }
     uint32_t getUniqueId() const { return m_uniqueId; }
     size_t hash() const { return m_hash; }
@@ -90,6 +92,7 @@ protected:
 
     uint32_t m_id{ 0 };
     ticks_t m_time{ 0 };
+    std::atomic_uint32_t m_reloadRevision{ 0 };
     size_t m_hash{ 0 };
 
     Size m_size;

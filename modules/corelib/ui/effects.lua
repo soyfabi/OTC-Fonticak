@@ -339,6 +339,53 @@ function g_effects.animateValue(owner, from, to, duration, onUpdate, wrap, inter
     animate()
 end
 
+local TEXT_HOVER_SCALE = 1.15
+
+function g_effects.zoomTextOnHover(label, hovered)
+    if (label.textZoomHovered == true) == hovered then
+        return
+    end
+    if not label.textZoomProgress then
+        connect(label, { onDestroy = g_effects.cancelValue })
+        if label.setSmoothFontZoom then
+            label:setSmoothFontZoom(true)
+        end
+    end
+    label.textZoomHovered = hovered
+    g_effects.animateValue(label, label.textZoomProgress or 0, hovered and 1 or 0, 160, function(progress)
+        label.textZoomProgress = progress
+        label:setFontScale(1 + progress * (TEXT_HOVER_SCALE - 1))
+    end)
+end
+
+function g_effects.resetTextHoverZoom(label)
+    if not label.textZoomProgress then
+        return
+    end
+    g_effects.cancelValue(label)
+    label.textZoomHovered = false
+    label.textZoomProgress = 0
+    label:setFontScale(1)
+end
+
+function g_effects.bindNameHoverZoom(label, row)
+    local normalColor = label:getColor()
+    local hoverWidget = row or label
+    if not row then
+        -- Size the hit area for the largest text once per name change.
+        label:setTextAutoResize(false)
+        label:setPhantom(false)
+        connect(label, { onTextChange = function(widget)
+            local size = widget:getTextSize()
+            widget:setSize({ width = math.ceil(size.width * TEXT_HOVER_SCALE), height = math.ceil(size.height * TEXT_HOVER_SCALE) })
+        end })
+    end
+    connect(hoverWidget, { onHoverChange = function(_, hovered)
+        label:setColor(hovered and '#ffffff' or normalColor)
+        g_effects.zoomTextOnHover(label, hovered)
+    end })
+end
+
 function g_effects.startBlink(widget, duration, interval, clickCancel)
     duration = duration or 0 -- until stop is called
     interval = interval or 500

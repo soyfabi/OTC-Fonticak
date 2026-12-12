@@ -55,12 +55,14 @@ public:
 
     void fillTextCoords(const CoordsBufferPtr& coords, std::string_view text,
                         const Size& textBoxSize, Fw::AlignmentFlag align,
-                        const Rect& screenCoords, const std::vector<Point>& glyphsPositions) const noexcept;
+                        const Rect& screenCoords, const std::vector<Point>& glyphsPositions,
+                        bool smooth = false) const noexcept;
 
     void fillTextColorCoords(std::vector<std::pair<Color, CoordsBufferPtr>>& colorCoords, std::string_view text,
                              std::vector<std::pair<int, Color>> textColors,
                              const Size& textBoxSize, Fw::AlignmentFlag align,
-                             const Rect& screenCoords, const std::vector<Point>& glyphsPositions) const noexcept;
+                             const Rect& screenCoords, const std::vector<Point>& glyphsPositions,
+                             bool smooth = false) const noexcept;
 
     /// Calculate glyphs positions to use on render, also calculates textBoxSize if wanted
     void calculateGlyphsPositions(std::string_view text,
@@ -80,6 +82,7 @@ public:
     const Point* getGlyphsOffset() const noexcept { return m_glyphsOffset; }
     const int* getGlyphsAdvance() const noexcept { return m_glyphsAdvance; }
     const TexturePtr& getTexture() const noexcept { return m_texture; }
+    const TexturePtr& getSmoothTexture();
     int getYOffset() const noexcept { return m_yOffset; }
     Size getGlyphSpacing() const noexcept { return m_glyphSpacing; }
     const AtlasRegion* getAtlasRegion() const noexcept;
@@ -96,6 +99,10 @@ private:
     int m_yOffset{ 0 };
     Size m_glyphSpacing;
     TexturePtr m_texture;
+    TexturePtr m_smoothTexture;
+    uint32_t m_smoothTextureRevision{ 0 };
+    bool m_smoothTextureChecked{ false };
+    std::string m_bitmapTextureFile;
     Rect m_glyphsTextureCoords[256];
     Size m_glyphsSize[256];
     Point m_glyphsOffset[256];      // Offset de cada glyph (bearing X, Y ajustado)
