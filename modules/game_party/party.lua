@@ -386,6 +386,7 @@ function partyCreatureButtonHoverChange(button, hovered)
 	end
 
 	button.isHovered = hovered
+	g_effects.zoomTextOnHover(button:getChildById('label'), hovered)
 
 	if button.update then
 		button:update()

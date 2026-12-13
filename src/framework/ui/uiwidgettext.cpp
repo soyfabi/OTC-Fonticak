@@ -362,36 +362,60 @@ void UIWidget::drawText(const Rect& screenCoords)
     if (m_drawText.empty() || m_color.aF() == 0.f || !m_font)
         return;
 
-    // Hack to fix font rendering in atlas
-    if (m_font->getAtlasRegion() != m_atlasRegion) {
-        m_atlasRegion = m_font->getAtlasRegion();
+    const auto& baseTexture = m_font->getTexture();
+    const auto& texture = m_smoothFontZoom && m_fontScale > 1.f ? m_font->getSmoothTexture() : baseTexture;
+    if (!texture)
+        return;
+    const bool smooth = texture != baseTexture;
+    if (const auto* region = texture->getAtlasRegion(); region != m_atlasRegion) {
+        m_atlasRegion = region;
         updateText();
     }
 
-    if (screenCoords != m_textCachedScreenCoords) {
+    const auto scaledOffset = Point(m_textOffset).scale(m_fontScale);
+    const auto scaledOrigin = screenCoords.topLeft().scale(m_fontScale) + scaledOffset;
+    const auto scaledEnd = screenCoords.bottomRight().scale(m_fontScale) + scaledOffset;
+    const Rect coords(scaledOrigin, scaledEnd);
+
+    if (screenCoords != m_textCachedScreenCoords || smooth != m_textCachedSmooth) {
         m_textCachedScreenCoords = screenCoords;
-
-        auto textOffset = m_textOffset;
-        textOffset.scale(m_fontScale);
-
-        auto coords = Rect(screenCoords.topLeft().scale(m_fontScale), screenCoords.bottomRight().scale(m_fontScale));
-        coords.translate(textOffset);
+        m_textCachedSmooth = smooth;
 
         if (hasEventListener(EVENT_TEXT_CLICK) || hasEventListener(EVENT_TEXT_HOVER))
             cacheRectToWord();
 
         if (m_drawTextColors.empty())
-            m_font->fillTextCoords(m_coordsBuffer, m_drawText, m_textSize, m_textAlign, coords, m_glyphsPositionsCache);
+            m_font->fillTextCoords(m_coordsBuffer, m_drawText, m_textSize, m_textAlign, coords, m_glyphsPositionsCache, smooth);
         else
-            m_font->fillTextColorCoords(m_colorCoordsBuffer, m_drawText, m_drawTextColors, m_textSize, m_textAlign, coords, m_glyphsPositionsCache);
+            m_font->fillTextColorCoords(m_colorCoordsBuffer, m_drawText, m_drawTextColors, m_textSize, m_textAlign, coords, m_glyphsPositionsCache, smooth);
     }
 
     g_drawPool.scale(m_fontScale);
+    if (m_fontScale != 1.f) {
+        // Glyph coordinates are integers. Restore the fractional part of the
+        // text origin after scaling so it cannot drift as the scale changes.
+        const auto alignmentCorrection = [scale = m_fontScale](int size, int scaledSize, int textSize,
+                                                                  bool atEnd, bool centered) {
+            const int remaining = scaledSize - textSize;
+            const float exactRemaining = size - textSize * scale;
+            if (atEnd)
+                return exactRemaining - remaining * scale;
+            if (centered)
+                return exactRemaining * 0.5f - (remaining / 2) * scale;
+            return 0.f;
+        };
+        const float x = screenCoords.left() + m_textOffset.x - scaledOrigin.x * m_fontScale +
+                        alignmentCorrection(screenCoords.width(), coords.width(), m_textSize.width(),
+                                            m_textAlign & Fw::AlignRight, m_textAlign & Fw::AlignHorizontalCenter);
+        const float y = screenCoords.top() + m_textOffset.y - scaledOrigin.y * m_fontScale +
+                        alignmentCorrection(screenCoords.height(), coords.height(), m_textSize.height(),
+                                            m_textAlign & Fw::AlignBottom, m_textAlign & Fw::AlignVerticalCenter);
+        g_drawPool.translate(x, y);
+    }
     g_drawPool.setDrawOrder(m_textDrawOrder);
     if (m_drawTextColors.empty() || m_colorCoordsBuffer.empty()) {
-        g_drawPool.addTexturedCoordsBuffer(m_font->getTexture(), m_coordsBuffer, m_color);
+        g_drawPool.addTexturedCoordsBuffer(texture, m_coordsBuffer, m_color);
     } else {
-        const auto& texture = m_font->getTexture();
         for (const auto& [color, coordsBuffer] : m_colorCoordsBuffer) {
             g_drawPool.addTexturedCoordsBuffer(texture, coordsBuffer, color);
         }

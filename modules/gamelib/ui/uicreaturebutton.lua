@@ -73,7 +73,6 @@ function UICreatureButton:setup(creature, onlyOutfit)
 
     local creatureWidget = self:getChildById('creature')
     local labelWidget = self:getChildById('label')
-    --local lifeBarWidget = self:getChildById('lifeBar')
 
     labelWidget:setText(creature:getName())
     if onlyOutfit == true then
@@ -103,31 +102,30 @@ function UICreatureButton:update()
         return
     end
 
+    local creatureWidget = self:getChildById('creature')
     if self.isTarget then
         if modules.game_battle and modules.game_battle.applyCreatureTargetVisual then
             modules.game_battle.applyCreatureTargetVisual(self.creature, color, true)
         else
             self.creature:showStaticSquare(color)
         end
-        self:getChildById('creature'):setBorderWidth(1)
-        self:getChildById('creature'):setBorderColor(color)
-        self:getChildById('label'):setColor(color)
+        creatureWidget:setBorderWidth(1)
+        creatureWidget:setBorderColor(color)
     elseif self.isHovered or self.isFollowed then
         self.creature:showStaticSquare(color)
         if self.creature.setMarked then
             self.creature:setMarked('white')
         end
-        self:getChildById('creature'):setBorderWidth(1)
-        self:getChildById('creature'):setBorderColor(color)
-        self:getChildById('label'):setColor(color)
+        creatureWidget:setBorderWidth(1)
+        creatureWidget:setBorderColor(color)
     else
         self.creature:hideStaticSquare()
         if self.creature.setMarked then
             self.creature:setMarked('white')
         end
-        self:getChildById('creature'):setBorderWidth(0)
-        self:getChildById('label'):setColor(color)
+        creatureWidget:setBorderWidth(0)
     end
+    self:getChildById('label'):setColor(color)
 end
 
 function UICreatureButton:updateSkull(skullId)
@@ -275,6 +273,8 @@ function UICreatureButton:updateIcons(icons)
 end
 
 function UICreatureButton:resetState()
+    local label = self:getChildById('label')
+    g_effects.resetTextHoverZoom(label)
     self.isHovered = false
     self.isTarget = false
     self.isFollowed = false
@@ -282,7 +282,7 @@ function UICreatureButton:resetState()
         self.creature:hideStaticSquare()
     end
     self:getChildById('creature'):setBorderWidth(0)
-    self:getChildById('label'):setColor(CreatureButtonColors.onIdle.notHovered)
+    label:setColor(CreatureButtonColors.onIdle.notHovered)
     self:getChildById('skull'):setImageSource('')
     self:getChildById('emblem'):setImageSource('')
     for i = 1, 3 do

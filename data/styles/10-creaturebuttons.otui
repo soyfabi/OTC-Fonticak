@@ -1,5 +1,5 @@
 CreatureButton < UICreatureButton
-  height: 20
+  height: 23
   margin-bottom: 5
 
   UICreature
@@ -64,6 +64,7 @@ CreatureButton < UICreatureButton
 
   Label
     id: label
+    height: 17
     anchors.left: skull.right
     anchors.right: iconsMonsterSlot3.left
     anchors.top: creature.top
@@ -71,7 +72,6 @@ CreatureButton < UICreatureButton
     margin-left: 2
     margin-right: 4
     phantom: true
-    text-auto-resize: true
 
   LifeProgressBar
     id: lifeBar

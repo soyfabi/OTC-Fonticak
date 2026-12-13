@@ -2780,6 +2780,7 @@ end
 function onBattleButtonHoverChange(battleButton, hovered) -- Interaction with mouse (hovering)
     if battleButton.isBattleButton then
         battleButton.isHovered = hovered
+        g_effects.zoomTextOnHover(battleButton:getChildById('label'), hovered)
         updateBattleButton(battleButton)
     end
 end

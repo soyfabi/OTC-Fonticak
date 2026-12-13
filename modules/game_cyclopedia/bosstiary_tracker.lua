@@ -628,11 +628,10 @@ function Cyclopedia.onParseBosstiaryTracker(data)
 		end
 
 		if row.creatureName then
+			local label = row.creatureName
 			local displayName = name and name ~= "?" and name or string.format("Boss #%d", raceId)
-			if displayName:len() > 0 then
-				displayName = displayName:sub(1, 1):upper() .. displayName:sub(2)
-			end
-			row.creatureName:setText(displayName)
+			g_effects.bindNameHoverZoom(label)
+			label:setText(displayName:sub(1, 1):upper() .. displayName:sub(2))
 		end
 
 		local killCount = tonumber(kills) or 0

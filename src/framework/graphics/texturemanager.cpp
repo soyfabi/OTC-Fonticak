@@ -25,6 +25,7 @@
 #include "animatedtexture.h"
 #include "apngloader.h"
 #include "drawpool.h"
+#include "drawpoolmanager.h"
 #include "image.h"
 #include "texture.h"
 #include "framework/core/clock.h"
@@ -83,14 +84,20 @@ void TextureManager::liveReload()
         std::shared_lock l(m_mutex);
         for (const auto& [fileName, tex] : m_textures) {
             const auto& path = g_resources.guessFilePath(fileName, "png");
-            if (tex->getTime() >= g_resources.getFileTime(path))
+            const auto modified = g_resources.getFileTime(path);
+            if (modified == 0 || tex->getTime() == modified)
                 continue;
 
             const auto& image = Image::load(path);
             if (!image)
                 continue;
             tex->uploadPixels(image, tex->hasMipmaps());
-            tex->setTime(stdext::time());
+            if (tex->canCacheInAtlas()) {
+                g_drawPool.removeTextureFromAtlas(tex->getId(), tex->isSmooth());
+                tex->m_atlas.fill(nullptr);
+            }
+            tex->setTime(modified);
+            tex->m_reloadRevision.fetch_add(1, std::memory_order_release);
         }
     }, 1000);
 }
@@ -127,17 +134,19 @@ TexturePtr TextureManager::getTexture(const std::string& fileName, const bool sm
     if (!texture) {
         try {
             const auto& filePathEx = g_resources.guessFilePath(filePath, "png");
+            const auto modified = g_resources.getFileTime(filePathEx);
 
             // load texture file data
             std::stringstream fin;
             g_resources.readFileStream(filePathEx, fin);
             texture = loadTexture(fin);
+            if (texture)
+                texture->setTime(modified);
         } catch (const stdext::exception& e) {
             g_logger.error("Unable to load texture '{}': {}", fileName, e.what());;
         }
 
         if (texture) {
-            texture->setTime(stdext::time());
             texture->allowAtlasCache();
             std::unique_lock l(m_mutex);
             m_textures[filePath] = texture;

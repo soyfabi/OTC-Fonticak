@@ -23,6 +23,7 @@ PartyButton < CreatureButton
 
   Label
     id: label
+    height: 19
     anchors.left: spacer.right
     anchors.right: partyShield.left
     anchors.top: creature.top

@@ -1665,6 +1665,7 @@ local function redrawBestiaryTracker()
 			local row = entryRows[i]
 			if not row then
 				row = g_ui.createWidget('BestiaryTrackerEntry', contentsPanel)
+				g_effects.bindNameHoverZoom(row.creatureName)
 				row.raceId = entry.raceId
 				bindBestiaryTrackerEntryClick(row, entry.raceId)
 				bindBestiaryTrackerEntryClick(row.creature, entry.raceId)

@@ -1869,7 +1869,7 @@ PreyCreatureTrack < Panel
 
   UIWidget
     id: creatureName
-    size: 122 11
+    size: 122 13
     anchors.bottom: prev.top
     anchors.left: prev.left
     text: Inactive
@@ -1877,7 +1877,7 @@ PreyCreatureTrack < Panel
     color: #c0c0c0
     text-align: left
     phantom: true
-    text-offset: -1 -4
+    text-offset: -1 -2
 
 BountyTaskWidget < Panel
   size: 210 52
@@ -1959,7 +1959,7 @@ BountyTaskWidget < Panel
 
   UIWidget
     id: creatureName
-    height: 11
+    height: 13
     anchors.bottom: time.top
     anchors.left: time.left
     anchors.right: time.right
@@ -1969,7 +1969,7 @@ BountyTaskWidget < Panel
     color: #c0c0c0
     text-align: left
     phantom: true
-    text-offset: -1 -4
+    text-offset: -1 -2
 
 WeeklyTasksWidget < Panel
   size: 210 52
@@ -2052,7 +2052,7 @@ WeeklyTasksWidget < Panel
 
   UIWidget
     id: creatureName
-    height: 11
+    height: 13
     anchors.bottom: time.top
     anchors.left: time.left
     anchors.right: time.right
@@ -2062,7 +2062,7 @@ WeeklyTasksWidget < Panel
     color: #c0c0c0
     text-align: left
     phantom: true
-    text-offset: -1 -4
+    text-offset: -1 -2
 
 PreyTracker < MiniWindow
   id: preyTracker
