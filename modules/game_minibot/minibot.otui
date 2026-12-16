@@ -1,0 +1,199 @@
+MainWindow
+  id: miniBotMiniWindow
+  text: MiniBot
+  visible: false
+  color: #f8ce83
+  font: Verdana Bold-13px
+  size: 850 550
+  @onEscape: modules.game_minibot.hide()
+
+  Panel
+    id: footerPanel
+    anchors.left: parent.left
+    anchors.right: parent.right
+    anchors.bottom: parent.bottom
+    height: 24
+    margin-bottom: 4
+
+    Label
+      id: status
+      anchors.left: parent.left
+      anchors.right: applyButton.left
+      anchors.verticalCenter: parent.verticalCenter
+      margin-right: 6
+      color: #f6c571
+      text-align: center
+
+    // Apply | BOT On/Off | Reset | Close
+    QtButton
+      cursor: pointer
+      id: closeButton
+      !text: 'Close'
+      width: 150
+      height: 24
+      color: #e0e0e0ff
+      font: Verdana Bold-11px
+      anchors.right: parent.right
+      anchors.verticalCenter: parent.verticalCenter
+      @onClick: modules.game_minibot.hide()
+
+    QtButton
+      cursor: pointer
+      id: resetBotButton
+      !text: 'Reset draft'
+      width: 150
+      height: 24
+      anchors.right: closeButton.left
+      anchors.verticalCenter: parent.verticalCenter
+      margin-right: 4
+      color: #e0e0e0ff
+      font: Verdana Bold-11px
+      @onClick: modules.game_minibot.resetDraft()
+
+    QtButton
+      cursor: pointer
+      id: botToggleButton
+      !text: 'BOT Off'
+      width: 140
+      height: 24
+      anchors.right: resetBotButton.left
+      anchors.verticalCenter: parent.verticalCenter
+      margin-right: 4
+      image-color: #C0C0C0
+      color: #e0e0e0ff
+      font: Verdana Bold-11px
+      @onClick: modules.game_minibot.togglePower()
+
+    QtButton
+      cursor: pointer
+      id: applyButton
+      !text: 'Apply & Save'
+      width: 140
+      height: 24
+      anchors.right: botToggleButton.left
+      anchors.verticalCenter: parent.verticalCenter
+      margin-right: 4
+      color: #e0e0e0ff
+      font: Verdana Bold-11px
+      @onClick: modules.game_minibot.apply()
+
+  HorizontalSeparator
+    id: separator
+    anchors.left: parent.left
+    anchors.right: parent.right
+    anchors.bottom: footerPanel.top
+    margin-bottom: 5
+
+  Panel
+    id: tabs
+    anchors.top: parent.top
+    anchors.left: parent.left
+    anchors.right: parent.right
+    height: 54
+    layout:
+      type: horizontalBox
+      spacing: 4
+
+  MiniBotFrame
+    id: profilePanel
+    anchors.left: parent.left
+    anchors.top: tabs.bottom
+    anchors.bottom: separator.top
+    margin: 10 0 10 0
+    width: 180
+
+    MiniBotHeading
+      text: Character Profile
+      anchors.top: parent.top
+      anchors.left: parent.left
+      anchors.right: parent.right
+
+    FlatPanel
+      id: outfitFrame
+      anchors.horizontalCenter: parent.horizontalCenter
+      anchors.top: prev.bottom
+      margin-top: 22
+      size: 116 116
+      border: 1 #c99550
+
+    UICreature
+      id: outfit
+      anchors.centerIn: outfitFrame
+      size: 96 96
+      phantom: true
+
+    MiniBotLabel
+      id: profileName
+      anchors.top: outfitFrame.bottom
+      anchors.left: parent.left
+      anchors.right: parent.right
+      margin-top: 12
+      color: #f8d798
+
+    MiniBotLabel
+      id: profileVocation
+      anchors.top: prev.bottom
+      anchors.left: parent.left
+      anchors.right: parent.right
+      margin-top: 0
+      color: #c4c4c4
+
+    MiniBotLabel
+      id: profileLevel
+      anchors.top: prev.bottom
+      anchors.left: parent.left
+      anchors.right: parent.right
+      margin-top: 0
+      color: #c4c4c4
+
+    HorizontalSeparator
+      anchors.top: prev.bottom
+      anchors.left: parent.left
+      anchors.right: parent.right
+      margin-top: 10
+
+    MiniBotLabel
+      id: vitals
+      anchors.top: prev.bottom
+      anchors.left: parent.left
+      anchors.right: parent.right
+      margin-top: 10
+
+    MiniBotHeading
+      id: elapsed
+      anchors.bottom: presetLabel.top
+      anchors.left: parent.left
+      anchors.right: parent.right
+      margin-bottom: 6
+
+    MiniBotLabel
+      id: presetLabel
+      anchors.bottom: parent.bottom
+      anchors.left: parent.left
+      anchors.right: parent.right
+      color: #92caff
+
+  MiniBotFrame
+    id: mainBackground
+    anchors.left: profilePanel.right
+    anchors.right: parent.right
+    anchors.top: profilePanel.top
+    anchors.bottom: profilePanel.bottom
+    margin-left: 10
+
+    MiniBotHeading
+      id: title
+      anchors.top: parent.top
+      anchors.left: parent.left
+      anchors.right: parent.right
+
+    Panel
+      id: body
+      anchors.top: title.bottom
+      anchors.bottom: parent.bottom
+      anchors.left: parent.left
+      anchors.right: parent.right
+      margin: 8 4 0 4
+      layout:
+        type: verticalBox
+        spacing: 6

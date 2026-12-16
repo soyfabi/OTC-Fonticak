@@ -460,6 +460,17 @@ function save()
   g_resources.writeFileContents(botStorageFile, result)
 end
 
+function getConfigState()
+  local option = configList:getCurrentOption()
+  return option and option.text, enableButton:isOn(), botExecutor ~= nil and not statusLabel:isOn()
+end
+
+function toggleEnabled()
+  if g_game.isOnline() and configList:getCurrentOption() then
+    enableButton:onClick()
+  end
+end
+
 function onMiniWindowClose()
   botButton:setOn(false)
 end

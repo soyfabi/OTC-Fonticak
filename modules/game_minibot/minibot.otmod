@@ -1,0 +1,8 @@
+Module
+  name: game_minibot
+  description: Standalone MiniBot port for OTC-Fonticak
+  author: tibialist.org, OTC-Fonticak
+  sandboxed: true
+  scripts: [ scheduler, minibot ]
+  @onLoad: init()
+  @onUnload: terminate()

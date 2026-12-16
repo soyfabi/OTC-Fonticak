@@ -60,6 +60,7 @@
 #include "uisprite.h"
 #include "paperdoll.h"
 #include "paperdollmanager.h"
+#include "minibot.h"
 #ifdef FRAMEWORK_SOUND
 #include <framework/sound/soundmanager.h>
 #endif
@@ -75,6 +76,7 @@
 
 void Client::registerLuaFunctions()
 {
+    g_minibot.registerLuaFunctions();
     g_lua.registerSingletonClass("g_things");
     g_lua.bindSingletonFunction("g_things", "loadAppearances", &ThingTypeManager::loadAppearances, &g_things);
     g_lua.bindSingletonFunction("g_things", "loadStaticData", &ThingTypeManager::loadStaticData, &g_things);

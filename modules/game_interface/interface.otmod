@@ -61,6 +61,8 @@ Module
     - game_inspect
     - client_profiles
     - game_bot
+    - game_fontibot
+    - game_minibot
     - game_store
   @onLoad: init()
   @onUnload: terminate()
