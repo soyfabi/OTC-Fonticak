@@ -1638,7 +1638,7 @@ return {
     },
     soundMaster = {
         value = 25,
-        aux = true,
+        aux = false,
         lastVolume = 25,
         action = function(value, options, controller, panels, extraWidgets)
             if not g_sounds then
