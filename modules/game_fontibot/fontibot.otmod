@@ -1,0 +1,8 @@
+Module
+  name: game_fontibot
+  description: FontiBot dashboard
+  sandboxed: true
+  dependencies: [ game_bot ]
+  scripts: [ fontibot ]
+  @onLoad: init()
+  @onUnload: terminate()

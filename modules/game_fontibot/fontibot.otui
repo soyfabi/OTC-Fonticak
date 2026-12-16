@@ -1,0 +1,217 @@
+FontiSection < Panel
+  image-source: /images/ui/2pixel-up-frame-borderimage
+  image-border: 2
+  padding: 8
+
+FontiText < Label
+  font: Verdana Bold-11px
+  color: #c1bdb6
+  text-align: center
+  text-auto-resize: false
+  height: 18
+  anchors.left: parent.left
+  anchors.right: parent.right
+
+FontiHeading < FontiText
+  anchors.top: parent.top
+  height: 24
+  color: #e9cc92
+  image-source: /images/ui/panel_flat
+  image-border: 1
+
+FontiBar < UIProgressBar
+  anchors.left: parent.left
+  anchors.right: parent.right
+  anchors.top: prev.bottom
+  margin: 4 14 0 14
+  height: 19
+  border: 1 #191919
+  font: Verdana Bold-11px
+  color: #ffffff
+
+FontiAction < Button
+  anchors.bottom: parent.bottom
+  width: 120
+  height: 24
+
+MainWindow
+  id: fontiBotWindow
+  size: 760 430
+  visible: false
+  text: FontiBot
+  font: Verdana Bold-13px
+  color: #ffda90
+  @onEscape: modules.game_fontibot.hide()
+
+  HorizontalSeparator
+    id: separator
+    anchors.left: parent.left
+    anchors.right: parent.right
+    anchors.bottom: parent.bottom
+    margin-bottom: 32
+
+  FontiSection
+    id: profile
+    anchors.left: parent.left
+    anchors.top: parent.top
+    anchors.bottom: separator.top
+    margin-bottom: 9
+    width: 196
+
+    FontiHeading
+      !text: tr('Character Profile')
+
+    FlatPanel
+      id: frame
+      anchors.horizontalCenter: parent.horizontalCenter
+      anchors.top: prev.bottom
+      margin-top: 18
+      size: 134 134
+      border: 1 #aa864b
+
+    UICreature
+      id: portrait
+      anchors.centerIn: frame
+      size: 112 112
+      phantom: true
+
+    FontiText
+      id: characterName
+      anchors.top: frame.bottom
+      margin-top: 13
+      color: #ffda90
+
+    FontiText
+      id: vocation
+      anchors.top: prev.bottom
+
+    FontiText
+      id: level
+      anchors.top: prev.bottom
+
+    HorizontalSeparator
+      anchors.top: prev.bottom
+      anchors.left: parent.left
+      anchors.right: parent.right
+      margin: 12 12 0 12
+
+    FontiText
+      id: world
+      anchors.top: prev.bottom
+      margin-top: 10
+      color: #98bfdc
+
+  FontiSection
+    id: stats
+    anchors.left: profile.right
+    anchors.right: parent.right
+    anchors.top: parent.top
+    margin-left: 10
+    height: 216
+
+    FontiHeading
+      !text: tr('Character')
+
+    FontiText
+      !text: tr('Health')
+      anchors.top: prev.bottom
+      margin: 11 14 0 14
+      text-align: left
+
+    FontiBar
+      id: health
+      background-color: #a34442
+
+    FontiText
+      !text: tr('Mana')
+      anchors.top: prev.bottom
+      margin: 11 14 0 14
+      text-align: left
+
+    FontiBar
+      id: mana
+      background-color: #3868a4
+
+    FontiText
+      !text: tr('Level progress')
+      anchors.top: prev.bottom
+      margin: 11 14 0 14
+      text-align: left
+
+    FontiBar
+      id: progress
+      background-color: #468357
+
+  FontiSection
+    id: session
+    anchors.left: stats.left
+    anchors.right: stats.right
+    anchors.top: stats.bottom
+    anchors.bottom: profile.bottom
+    margin-top: 10
+
+    FontiHeading
+      id: title
+      !text: tr('Hunt Session')
+
+    FontiText
+      !text: tr('Time')
+      anchors.top: title.bottom
+      margin: 12 336 0 0
+
+    FontiText
+      id: elapsed
+      anchors.top: prev.bottom
+      margin: 2 336 0 0
+      font: Verdana Bold-13px
+      color: #ffc771
+
+    FontiText
+      !text: tr('XP gained')
+      anchors.top: title.bottom
+      margin: 12 168 0 168
+
+    FontiText
+      id: gained
+      anchors.top: prev.bottom
+      margin: 2 168 0 168
+      font: Verdana Bold-13px
+      color: #a7d99b
+
+    FontiText
+      !text: tr('XP / h')
+      anchors.top: title.bottom
+      margin: 12 0 0 336
+
+    FontiText
+      id: rate
+      anchors.top: prev.bottom
+      margin: 2 0 0 336
+      font: Verdana Bold-13px
+      color: #a7d99b
+
+  FontiAction
+    id: closeButton
+    anchors.right: parent.right
+    !text: tr('Close')
+    @onClick: modules.game_fontibot.hide()
+
+  FontiAction
+    anchors.right: prev.left
+    margin-right: 6
+    !text: tr('Reset session')
+    @onClick: modules.game_fontibot.resetSession()
+
+  FontiAction
+    id: power
+    anchors.right: prev.left
+    margin-right: 6
+
+  FontiHeading
+    id: config
+    anchors.top: power.top
+    anchors.right: power.left
+    margin-right: 12
+    icon: /images/topbuttons/bot
+    icon-align: left
+    icon-offset: 6 0

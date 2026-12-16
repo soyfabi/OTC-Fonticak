@@ -92,13 +92,22 @@ MiniWindow
     margin-right: 3
     always-show-vertical-scrollbar: false
 
+    Button
+      text: FontiBot
+      color: #f3cc80
+      anchors.top: parent.top
+      anchors.left: parent.left
+      anchors.right: parent.right
+      margin: 2
+      @onClick: modules.game_fontibot.show()
+
     ComboBox
       id: config
       &menuScroll: true
       &menuHeight: 450
       &menuScrollStep: 100
       &parentWidth: true
-      anchors.top: parent.top
+      anchors.top: prev.bottom
       anchors.left: parent.left
       anchors.right: parent.right
       margin-top: 2

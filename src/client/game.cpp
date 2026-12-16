@@ -21,6 +21,7 @@
  */
 
 #include "game.h"
+#include "minibot.h"
 
 #include "attachedeffect.h"
 #include "container.h"
@@ -62,6 +63,7 @@ void Game::terminate()
 
 void Game::resetGameStates()
 {
+    g_minibot.reset();
     m_online = false;
     m_dead = false;
     m_serverBeat = 50;

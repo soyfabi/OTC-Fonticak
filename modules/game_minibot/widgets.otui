@@ -1,0 +1,160 @@
+MiniBotTab < UIButton
+  size: 133 54
+  image-source: /images/ui/button
+  image-clip: 0 0 22 23
+  image-border: 3
+  color: #dedad3
+  font: Verdana Bold-11px
+  text-offset: 17 0
+  $hover:
+    image-clip: 0 23 22 23
+    color: #ffffff
+  $on:
+    image-clip: 0 46 22 23
+    color: #ffce7d
+
+  UIItem
+    id: tabIcon
+    anchors.left: parent.left
+    anchors.verticalCenter: parent.verticalCenter
+    margin-left: 6
+    size: 32 32
+    virtual: true
+    phantom: true
+
+MiniBotFrame < Panel
+  image-source: /images/ui/2pixel-up-frame-borderimage
+  image-border: 2
+  padding: 8
+
+MiniBotLabel < Label
+  height: 22
+  font: Verdana Bold-11px
+  text-align: center
+  text-auto-resize: false
+  color: #c6c4c0
+
+MiniBotHeading < MiniBotLabel
+  image-source: /images/ui/panel_flat
+  image-border: 1
+  color: #f0ca88
+
+MiniBotRow < FlatPanel
+  height: 44
+  padding: 6
+
+  CheckBox
+    id: active
+    anchors.left: parent.left
+    anchors.verticalCenter: parent.verticalCenter
+    width: 152
+
+  TextEdit
+    id: action
+    anchors.left: active.right
+    anchors.verticalCenter: parent.verticalCenter
+    width: 215
+    max-length: 60
+
+  SpinBox
+    id: threshold
+    anchors.left: action.right
+    anchors.verticalCenter: parent.verticalCenter
+    margin-left: 23
+    width: 66
+    minimum: 1
+    maximum: 100
+
+  SpinBox
+    id: priority
+    anchors.right: parent.right
+    anchors.verticalCenter: parent.verticalCenter
+    margin-right: 14
+    width: 65
+    minimum: 1
+    maximum: 9
+
+MiniBotNote < MiniBotLabel
+  height: 46
+  text-wrap: true
+  text-align: left
+  font: verdana-11px-antialised
+
+MiniBotTools < Panel
+  height: 26
+  layout:
+    type: horizontalBox
+    spacing: 8
+
+MiniBotTool < Button
+  width: 138
+
+MiniBotHealTable < Panel
+  height: 282
+  layout:
+    type: horizontalBox
+    spacing: 6
+
+MiniBotHealColumn < Panel
+  width: 196
+  layout:
+    type: verticalBox
+    spacing: 6
+
+MiniBotHealSlot < FlatPanel
+  height: 76
+  padding: 5
+
+  CheckBox
+    id: active
+    anchors.left: parent.left
+    anchors.top: parent.top
+    margin-top: 5
+
+  TextEdit
+    id: action
+    anchors.left: active.right
+    anchors.right: parent.right
+    anchors.top: parent.top
+    margin-left: 6
+    max-length: 48
+
+  UIItem
+    id: item
+    anchors.left: parent.left
+    anchors.bottom: parent.bottom
+    size: 34 34
+    virtual: true
+    phantom: true
+    image-source: /images/ui/panel_flat
+    image-border: 1
+
+  UIWidget
+    id: spell
+    anchors.centerIn: item
+    size: 32 32
+    phantom: true
+
+  SpinBox
+    id: threshold
+    anchors.left: item.right
+    anchors.verticalCenter: item.verticalCenter
+    margin-left: 5
+    width: 55
+    minimum: 1
+    maximum: 100
+    color: #ffce72
+
+  Label
+    text: %
+    anchors.left: threshold.right
+    anchors.verticalCenter: item.verticalCenter
+    margin-left: 3
+
+  SpinBox
+    id: priority
+    anchors.right: parent.right
+    anchors.verticalCenter: item.verticalCenter
+    width: 52
+    minimum: 1
+    maximum: 9
