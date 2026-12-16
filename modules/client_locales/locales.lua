@@ -4,6 +4,7 @@ dofile 'neededtranslations'
 local defaultLocaleName = 'en'
 local installedLocales
 local currentLocale
+local localesWindow
 
 function sendLocale(localeName)
     local protocolGame = g_game.getProtocolGame()
@@ -14,40 +15,104 @@ function sendLocale(localeName)
     return false
 end
 
-function createWindow()
-    localesWindow = g_ui.displayUI('locales')
-    local localesPanel = localesWindow:getChildById('localesPanel')
-    local layout = localesPanel:getLayout()
-    local spacing = layout:getCellSpacing()
-    local size = layout:getCellSize()
+function closeWindow()
+    if localesWindow then
+        localesWindow:destroy()
+    end
+end
 
-    local count = 0
-    for name, locale in pairs(installedLocales) do
-        local widget = g_ui.createWidget('LocalesButton', localesPanel)
-        widget:setImageSource('/images/flags/' .. name .. '')
-        widget:setText(locale.languageName)
-        widget.onClick = function()
-            selectFirstLocale(name)
-        end
-        count = count + 1
+local function setupLanguageButton(button, locale)
+    local active = locale == currentLocale
+    button.flag:setImageSource('/images/flags/' .. locale.name)
+    button.caption:setText(locale.languageName)
+    button.selected:setVisible(active)
+
+    local progress = 0
+    local function updateHover(value)
+        progress = value
+        local size = 68 + 2 * math.floor(value * 5 + 0.5)
+        button.flag:setSize({ width = size, height = size })
+        button.flag:setMarginTop(9 - math.floor(value * 7 + 0.5))
+        button.highlight:setOpacity(active and 0.55 + value * 0.45 or value)
     end
 
-    count = math.max(1, math.min(count, 3))
-    localesPanel:setWidth(size.width * count + spacing * (count - 1))
+    local function updateColors(hovered)
+        button:setBorderColor(hovered and '#ffe19a' or active and '#dca743' or '#514b41')
+        button.caption:setColor(hovered and '#ffffff' or active and '#ffda85' or '#dedbd4')
+    end
 
-    addEvent(function()
-        addEvent(function()
-            localesWindow:raise()
-            localesWindow:focus()
-        end)
+    updateColors(false)
+    updateHover(0)
+    button.onHoverChange = function(_, hovered)
+        updateColors(hovered)
+        g_effects.animateValue(button, progress, hovered and 1 or 0, 160, updateHover)
+    end
+    button.onClick = function()
+        selectFirstLocale(locale.name)
+    end
+    button.onDestroy = g_effects.cancelValue
+end
+
+function createWindow()
+    if localesWindow then
+        localesWindow:raise()
+        localesWindow:focus()
+        return
+    end
+
+    local locales = {}
+    for _, locale in pairs(installedLocales) do
+        table.insert(locales, locale)
+    end
+    table.sort(locales, function(a, b)
+        return a.languageName < b.languageName
+    end)
+    if #locales == 0 then
+        return
+    end
+
+    local window = g_ui.displayUI('locales')
+    localesWindow = window
+    local dialog = window.dialog
+    local panel = dialog.localesPanel
+    local gap = 10
+    local width, height
+    local columns = math.min(#locales, 3)
+
+    for index, locale in ipairs(locales) do
+        local button = g_ui.createWidget('LocalesButton', panel)
+        if index == 1 then
+            width, height = button:getWidth(), button:getHeight()
+        end
+        local row = math.floor((index - 1) / columns)
+        local column = (index - 1) % columns
+        local rowCount = math.min(columns, #locales - row * columns)
+        button:setMarginLeft((column + (columns - rowCount) / 2) * (width + gap))
+        button:setMarginTop(row * (height + gap))
+        setupLanguageButton(button, locale)
+    end
+
+    local panelWidth = columns * (width + gap) - gap
+    local panelHeight = math.ceil(#locales / columns) * (height + gap) - gap
+    panel:setSize({ width = panelWidth, height = panelHeight })
+    dialog:setSize({ width = math.max(320, panelWidth + 36), height = panelHeight + 77 })
+
+    window.onDestroy = function()
+        g_effects.cancelValue(window)
+        if localesWindow == window then
+            localesWindow = nil
+        end
+    end
+    window:raise()
+    window:focus()
+    g_effects.animateValue(window, 0, 1, 230, function(progress)
+        window:setOpacity(progress)
+        dialog:setMarginTop(math.floor(24 * (1 - progress)))
     end)
 end
 
 function selectFirstLocale(name)
-    if localesWindow then
-        localesWindow:destroy()
-        localesWindow = nil
-    end
+    closeWindow()
     if setLocale(name) then
         g_modules.reloadModules()
     end
@@ -94,6 +159,7 @@ function init()
 end
 
 function terminate()
+    closeWindow()
     installedLocales = nil
     currentLocale = nil
 

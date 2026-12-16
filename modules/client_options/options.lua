@@ -739,6 +739,22 @@ end
 controller = Controller:new()
 controller:setUI('options')
 
+function setupTopMenuButtons()
+    local topMenu = modules.client_topmenu
+    local audioIcon = getOption('soundMaster') <= 1 and '/images/topbuttons/button_mute_pressed'
+        or '/images/topbuttons/button_mute_up'
+    extraWidgets.audioButton = topMenu.addTopRightToggleButton('audioButton', tr('Audio'), audioIcon, toggleMute)
+    extraWidgets.optionsButton = topMenu.addTopRightToggleButton('optionsButton', tr('Options'),
+        '/images/topbuttons/button_options', toggle)
+    extraWidgets.logoutButton = topMenu.addTopRightToggleButton('logoutButton', tr('Exit'),
+        '/images/topbuttons/logout', toggle)
+
+    extraWidgets.optionsButton:setOn(controller.ui:isVisible())
+    if Keybind.applyControlButtonTooltip then
+        Keybind.applyControlButtonTooltip(extraWidgets.optionsButton, 'optionsButton')
+    end
+end
+
 function controller:onInit()
     for k, obj in pairs(options) do
         if type(obj) ~= "table" then
@@ -747,15 +763,6 @@ function controller:onInit()
         end
         g_settings.setDefault(k, obj.value)
     end
-
-    extraWidgets.audioButton = modules.client_topmenu.addTopRightToggleButton('audioButton', tr('Audio'),
-        '/images/topbuttons/button_mute_up', toggleMute)
-
-    extraWidgets.optionsButton = modules.client_topmenu.addTopRightToggleButton('optionsButton', tr('Options'),
-        '/images/topbuttons/button_options', toggle)
-
-    extraWidgets.logoutButton = modules.client_topmenu.addTopRightToggleButton('logoutButton', tr('Exit'),
-        '/images/topbuttons/logout', toggle)
 
     panels.generalPanel = g_ui.loadUI('styles/controls/general', controller.ui.optionsTabContent)
     panels.keybindsPanel = g_ui.loadUI('styles/controls/keybinds', controller.ui.optionsTabContent)
@@ -858,9 +865,7 @@ function controller:onInit()
     })
     Keybind.registerControlButtonHotkey('optionsMainButton', 'UI', 'Open Options')
     Keybind.registerControlButtonHotkey('optionsButton', 'UI', 'Open Options')
-    if extraWidgets.optionsButton and Keybind.applyControlButtonTooltip then
-        Keybind.applyControlButtonTooltip(extraWidgets.optionsButton, 'optionsButton')
-    end
+    setupTopMenuButtons()
 
     Keybind.new("UI", "Manage Control Buttons", "Ctrl+Shift+M", "")
     Keybind.bind("UI", "Manage Control Buttons", {
@@ -948,8 +953,12 @@ function controller:onTerminate()
     -- Disconnect from app exit
     disconnect(g_app, { onExit = onAppExit })
     
-    extraWidgets.optionsButton:destroy()
-    extraWidgets.audioButton:destroy()
+    for _, id in ipairs({ 'optionsButton', 'audioButton', 'logoutButton' }) do
+        local button = extraWidgets[id]
+        if button and not button:isDestroyed() then
+            button:destroy()
+        end
+    end
     panels = {}
     extraWidgets = {}
     buttons = {}

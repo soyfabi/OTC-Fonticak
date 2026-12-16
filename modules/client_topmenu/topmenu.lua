@@ -280,6 +280,11 @@ function init()
     pingLabel = topMenu:getChildById('pingLabel')
     fpsLabel = topMenu:getChildById('fpsLabel')
 
+    -- Profiles can keep client_options loaded while the top menu is rebuilt.
+    if modules.client_options and modules.client_options.setupTopMenuButtons then
+        modules.client_options.setupTopMenuButtons()
+    end
+
     topLeftOnlinePlayersLabel = topMenu:recursiveGetChildById('topLeftOnlinePlayersLabel')
 
     discordOnlineLabel = topMenu:recursiveGetChildById('discordOnlineLabel')

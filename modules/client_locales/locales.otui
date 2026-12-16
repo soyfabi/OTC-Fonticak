@@ -1,35 +1,97 @@
-LocalesMainLabel < Label
-  font: sans-bold-16px
-
 LocalesButton < UIWidget
-  size: 96 96
-  image-size: 96 96
-  image-smooth: true
-  text-offset: 0 96
-  font: verdana-11px-antialised
+  size: 112 108
+  anchors.top: parent.top
+  anchors.left: parent.left
+  image-source: /images/ui/2pixel_up_frame_borderimage_dark
+  image-border: 3
+  border-width: 1
+  border-color: #514b41
+  focusable: false
+
+  UIWidget
+    id: highlight
+    anchors.fill: parent
+    margin: 2
+    background-color: #e5ad4730
+    opacity: 0
+    phantom: true
+
+  UIWidget
+    id: flag
+    size: 68 68
+    anchors.horizontalCenter: parent.horizontalCenter
+    anchors.top: parent.top
+    margin-top: 9
+    image-smooth: true
+    phantom: true
+
+  Label
+    id: caption
+    anchors.left: parent.left
+    anchors.right: parent.right
+    anchors.bottom: parent.bottom
+    margin-bottom: 9
+    height: 17
+    text-align: center
+    font: Verdana Bold-11px
+    color: #dedbd4
+    phantom: true
+
+  UIWidget
+    id: selected
+    anchors.top: parent.top
+    anchors.right: parent.right
+    margin: 6
+    image-source: /images/game_cyclopedia/checkmark-icon
+    size: 14 14
+    phantom: true
+    visible: false
 
 UIWindow
   id: localesWindow
-  background-color: #000000
-  opacity: 0.90
-  clipping: true
   anchors.fill: parent
+  background-color: #000000b8
+  @onEscape: modules.client_locales.closeWindow()
 
-  LocalesMainLabel
-    !text: tr('Select your language')
-    text-auto-resize: true
-    anchors.horizontalCenter: parent.horizontalCenter
-    anchors.verticalCenter: parent.verticalCenter
-    margin-top: -100
+  UIWidget
+    id: dialog
+    anchors.centerIn: parent
+    image-source: /images/ui/2pixel_up_frame_borderimage
+    image-border: 3
+    border-width: 1
+    border-color: #8c7349
 
-  Panel
-    id: localesPanel
-    margin-top: 50
-    anchors.horizontalCenter: parent.horizontalCenter
-    anchors.top: prev.bottom
-    anchors.bottom: parent.bottom
-    layout:
-      type: grid
-      cell-size: 96 128
-      cell-spacing: 32
-      flow: true
+    Label
+      id: title
+      !text: tr('Select your language')
+      anchors.top: parent.top
+      anchors.horizontalCenter: parent.horizontalCenter
+      margin-top: 15
+      font: Verdana Bold-13px
+      color: #ffe1a1
+      text-align: center
+      size: 280 20
+      phantom: true
+
+    UIWidget
+      anchors.left: parent.left
+      anchors.right: parent.right
+      anchors.top: title.bottom
+      margin: 10 18 0 18
+      height: 1
+      background-color: #94784e
+
+    Button
+      id: close
+      text: X
+      size: 21 20
+      anchors.top: parent.top
+      anchors.right: parent.right
+      margin: 8
+      @onClick: modules.client_locales.closeWindow()
+
+    UIWidget
+      id: localesPanel
+      anchors.horizontalCenter: parent.horizontalCenter
+      anchors.top: parent.top
+      margin-top: 59
