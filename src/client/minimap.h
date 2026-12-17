@@ -59,7 +59,7 @@ struct MinimapTile
 class MinimapBlock
 {
 public:
-    void update();
+    void update(const std::vector<uint8_t>* background);
     void updateTile(int x, int y, const MinimapTile& tile);
     MinimapTile& getTile(const int x, const int y) { return m_tiles[getTileIndex(x, y)]; }
     uint32_t getTileIndex(const int x, const int y) { return ((y % MMBLOCK_SIZE) * MMBLOCK_SIZE) + (x % MMBLOCK_SIZE); }
@@ -100,25 +100,28 @@ private:
 
 void drawMinimapTexture(const RectF& dest, const TexturePtr& texture, const Color& tint);
 
+struct CompactHdMap;
 struct MinimapHdCache
 {
     struct Chunk
     {
         TexturePtr texture;
         std::list<uint64_t>::iterator order;
+        bool animated;
     };
 
     struct Animation
     {
         std::future<ImagePtr> decode;
         TexturePtr texture;
+        uint64_t tick{};
     };
 
     uint64_t revision{ 0 };
     int displayedLevel{ 0 };
     std::unordered_map<uint64_t, Chunk> textures;
     std::list<uint64_t> order;
-    std::unordered_map<uint64_t, std::future<ImagePtr>> decodes;
+    std::unordered_map<uint64_t, std::future<std::pair<ImagePtr, bool>>> decodes;
     std::unordered_map<uint64_t, Animation> animations;
 };
 
@@ -133,7 +136,7 @@ public:
     bool canUninstallPack(bool animations) const;
     std::string uninstallPack(bool animations);
     int getPackDownloadProgress() const { return m_packDownloadProgress.load(); }
-    int getPackDownloadSizeMb(bool animations) const;
+    int getPackDownloadSizeKb(bool animations) const;
 
     void clean();
 
@@ -159,6 +162,7 @@ public:
     bool loadImage(const std::string& fileName, const Position& topLeft, float colorFactor);
     void saveImage(const std::string& fileName, const Rect& mapRect);
     bool loadOtmm(const std::string& fileName);
+    bool loadBaseOtmm(const std::string& fileName);
     void saveOtmm(const std::string& fileName);
 
 private:
@@ -193,8 +197,8 @@ private:
     void loadHdIndex();
     void loadHdAnimationIndex();
     bool drawHdAnimation(uint64_t key, const RectF& dest, uint64_t tick, MinimapHdCache& cache);
-    std::vector<Rect> drawHdPack(const Rect& screenRect, int floor, const MinimapProjection& projection,
-                                 float scale, bool zooming, bool animateItems, MinimapHdCache& cache);
+    std::vector<Rect> drawHdPack(const Rect& screenRect, const Position& center, const Color& color,
+                                 const PointF& offset, float scale, bool zooming, bool animateItems, MinimapHdCache& cache);
 
     std::atomic_uint m_hdViewCount{ 0 };
     std::mutex m_hdMutex;
@@ -205,6 +209,7 @@ private:
     // Pack state belongs to the foreground renderer.
     std::pair<uint32_t, uint32_t> m_hdSignatures{};
     bool m_hdIndexChecked{ false };
+    std::shared_ptr<const CompactHdMap> m_compactMap;
     std::unordered_set<uint64_t> m_hdIndex;
     std::array<bool, 11> m_hdLevels{};
     uint64_t m_hdIndexRevision{ 0 };
@@ -216,7 +221,6 @@ private:
         Size atlasSize() const;
     };
     bool m_hdAnimationIndexChecked{ false };
-    std::string m_hdAnimationDirectory;
     std::unordered_map<uint64_t, HdAnimation> m_hdAnimations;
 
     bool hasBlock(const Position& pos) { return m_tileBlocks[pos.z].contains(getBlockIndex(pos)); }
@@ -243,6 +247,13 @@ private:
         };
     }
     uint32_t getBlockIndex(const Position& pos) { return ((pos.y / MMBLOCK_SIZE) * (65536 / MMBLOCK_SIZE)) + (pos.x / MMBLOCK_SIZE); }
+    bool loadOtmmFile(const std::string& fileName, bool base);
+    struct BaseBlock {
+        std::vector<uint8_t> data;
+        TexturePtr texture;
+        bool decoded{ false };
+    };
+    std::vector<std::unordered_map<uint32_t, BaseBlock>> m_baseBlocks;
     std::vector<std::unordered_map<uint32_t, MinimapBlock_ptr>> m_tileBlocks;
     SpinLock m_lock;
 };

@@ -847,6 +847,7 @@ end
 local DEFAULT_WINDOW_SIZE = { width = 700, height = 538 }
 local ITEMS_WINDOW_SIZE = { width = 700, height = 618 }
 local CONTENT_MARGIN_BOTTOM = {
+	houses = 40,
 	items = 36,
 	character = 40,
 	map = 40
@@ -1099,6 +1100,7 @@ local function onCyclopediaEnterGame()
 end
 
 function init()
+	Cyclopedia.initHousesProtocol()
 	if initBosstiaryProtocol then
 		initBosstiaryProtocol()
 	end
@@ -1287,6 +1289,7 @@ function init()
 end
 
 function terminate()
+	Cyclopedia.terminateHousesProtocol()
 	stopCyclopediaMoneyRefresh()
 	if terminateBosstiaryProtocol then
 		terminateBosstiaryProtocol()
@@ -1410,6 +1413,7 @@ function onCyclopediaGameStart()
 end
 
 function onCyclopediaGameEnd()
+	Cyclopedia.clearHousesUI()
 	stopCyclopediaMoneyRefresh()
 	disconnectCyclopediaMoneyListeners()
 	disconnectCyclopediaCharacterEvents()

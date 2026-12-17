@@ -578,13 +578,6 @@ function toggleMinimapFogOfWar()
     end
 end
 
-local function isHdMapInstalled(options)
-    if options and options.isMinimapHdMapInstalled then
-        return options.isMinimapHdMapInstalled()
-    end
-    return g_resources.fileExists('/data/minimap_hd/index.txt')
-end
-
 local function applyMinimapHd(widget, enabled)
     if not widget or widget:isDestroyed() then
         return
@@ -594,7 +587,7 @@ local function applyMinimapHd(widget, enabled)
     refreshMinimapFogOfWar()
     local options = modules.client_options
     local hdDisabled = options and options.getOption('disableMinimapHd')
-    enabled = enabled and not hdDisabled and isHdMapInstalled(options)
+    enabled = enabled and not hdDisabled and options ~= nil and options.isMinimapHdMapInstalled()
     local supported = widget.setHdMode ~= nil
     local button = widget:getChildById('hdButton')
     if button then
@@ -669,7 +662,8 @@ function refreshMapDownloadOverlay(widget, offline)
     local showOverlay = not offline and hd ~= nil and animations ~= nil and g_game.isOnline()
         and not widget.fullMapView and not options.getOption('disableMinimapHd')
     panel:setVisible(showOverlay and active)
-    button:setVisible(showOverlay and not active and (hd ~= 'installed' or animations ~= 'installed'))
+    local missing = hd ~= 'installed' or animations ~= 'installed'
+    button:setVisible(showOverlay and not active and missing)
     if showOverlay and active then
         animateDownloadHourglass(panel)
     elseif panel.hourglassEvent then
@@ -685,9 +679,8 @@ function refreshMapDownloadOverlay(widget, offline)
         panel.progressBar:setPercent(percent)
         panel.progressText:setText(canceling and tr('Canceling...') or tr('%d%%', percent))
         panel:raise()
-    elseif hd ~= 'installed' or animations ~= 'installed' then
-        local downloadAnimations = hd == 'installed'
-        button:setText(downloadAnimations and tr('Download Map Animation') or tr('Download Map HD'))
+    elseif missing then
+        button:setText(hd == 'installed' and tr('Download Animation') or tr('Download Map HD'))
         button:raise()
     end
 end
@@ -705,7 +698,7 @@ function downloadMinimapPack()
     if hd == nil or animations == nil then
         return
     end
-    local status = hd ~= 'installed' and hd or animations
+    local status = hd == 'installed' and animations or hd
     if status ~= 'installed' and status ~= 'downloading' and status ~= 'canceling' then
         options.toggleMinimapPackDownload(hd == 'installed')
     end
@@ -721,7 +714,7 @@ function toggleMinimapHd()
         return
     end
 
-    if not isHdMapInstalled(options) then
+    if not options or not options.isMinimapHdMapInstalled() then
         if options and options.showMinimapOptions then
             options.showMinimapOptions()
         end
@@ -732,6 +725,10 @@ function toggleMinimapHd()
     local enabled = not g_settings.getBoolean('minimapHd', true)
     g_settings.set('minimapHd', enabled)
     applyMinimapHd(widget, enabled)
+    local cyclopedia = modules.game_cyclopedia
+    if cyclopedia and cyclopedia.refreshMapMinimapPreferences then
+        cyclopedia.refreshMapMinimapPreferences()
+    end
 end
 
 local function syncMinimapLayoutAliases(layoutRoot)
@@ -1284,6 +1281,11 @@ function mapController:onGameStart()
 
     if minimapWidget and minimapWidget.setSmoothWalk then
         minimapWidget:setSmoothWalk(true)
+    end
+
+    local baseMap = '/things/860/global860.otmm'
+    if g_game.getClientVersion() == 860 and g_minimap.loadBaseOtmm and g_resources.fileExists(baseMap) then
+        g_minimap.loadBaseOtmm(baseMap)
     end
 
     if g_resources.fileExists(MINIMAP_FILE) then

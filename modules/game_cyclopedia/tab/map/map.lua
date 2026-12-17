@@ -30,33 +30,26 @@ local function isSurfaceViewSelected()
 	return surfaceCheck and surfaceCheck:isChecked() or false
 end
 
-local function syncCyclopediaSatelliteMode(minimap, tilesDir)
-	if not minimap or not minimap.setSatelliteMode then
-		cyclopediaSatelliteReady = false
-
-		return
+function Cyclopedia.applyMapLayers(minimap, surface)
+	if not minimap then
+		return false, false
 	end
 
 	local options = modules.client_options
-	local hdDisabled = options and options.getOption("disableMinimapHd")
-	local hasHdMap
-	if options and options.isMinimapHdMapInstalled then
-		hasHdMap = options.isMinimapHdMapInstalled()
-	else
-		hasHdMap = g_resources.fileExists("/data/minimap_hd/index.txt")
-	end
-	local canUseHd = not hdDisabled and minimap.setHdMode ~= nil and hasHdMap
-	local preferSatellite = not hdDisabled and (isSurfaceViewSelected() or not canUseHd)
+	local hdDisabled = not g_settings.getBoolean("minimapHd", true) or (options and options.getOption("disableMinimapHd"))
+	local canUseHd = not hdDisabled and minimap.setHdMode ~= nil and options ~= nil and options.isMinimapHdMapInstalled()
+	local preferSatellite = not hdDisabled and (surface or not canUseHd)
 
-	cyclopediaSatelliteReady = false
-	if preferSatellite and g_satelliteMap and g_satelliteMap.loadFloors then
+	local satellite = false
+	if preferSatellite and minimap.setSatelliteMode and g_satelliteMap and g_satelliteMap.loadFloors then
+		local tilesDir = getCyclopediaTilesDir(surface)
 		if g_resources.fileExists(tilesDir .. "/satellite/index.dat") then
 			if lastLoadedSatelliteDir ~= tilesDir then
 				g_satelliteMap.loadFloors(tilesDir, 0, 15)
 				lastLoadedSatelliteDir = tilesDir
 			end
 			local pos = minimap.getCameraPosition and minimap:getCameraPosition()
-			cyclopediaSatelliteReady = g_satelliteMap.hasChunksForView
+			satellite = g_satelliteMap.hasChunksForView
 				and g_satelliteMap.hasChunksForView(pos and pos.z or 7) or false
 		else
 			lastLoadedSatelliteDir = nil
@@ -67,9 +60,12 @@ local function syncCyclopediaSatelliteMode(minimap, tilesDir)
 	end
 
 	if minimap.setHdMode then
-		minimap:setHdMode(canUseHd and not cyclopediaSatelliteReady, false)
+		minimap:setHdMode(canUseHd and not satellite, false)
 	end
-	minimap:setSatelliteMode(cyclopediaSatelliteReady)
+	if minimap.setSatelliteMode then
+		minimap:setSatelliteMode(satellite)
+	end
+	return satellite, canUseHd and not satellite, hdDisabled
 end
 local CYCLOPEDIA_AREA_TYPE_AREA = 1
 local CYCLOPEDIA_AREA_TYPE_SUBAREA = 2
@@ -1636,7 +1632,6 @@ function Cyclopedia.applyCyclopediaRenderMode()
 
 	-- Surface/Map View selects the tile set and target floor, not a separate draw mode.
 	local useSurfaceFallback = isSurfaceViewSelected()
-	local tilesDir = getCyclopediaTilesDir(useSurfaceFallback)
 	local cameraPos = minimap:getCameraPosition()
 
 	if cameraPos then
@@ -1657,7 +1652,7 @@ function Cyclopedia.applyCyclopediaRenderMode()
 		refreshVirtualFloors()
 	end
 
-	syncCyclopediaSatelliteMode(minimap, tilesDir)
+	cyclopediaSatelliteReady = Cyclopedia.applyMapLayers(minimap, useSurfaceFallback)
 	Cyclopedia.updateLevelSeparatorState()
 	updateCenterButton(minimap)
 end
@@ -1894,7 +1889,7 @@ function Cyclopedia.setVirtualFloor(target)
 	virtualFloor = target
 
 	refreshVirtualFloors()
-	syncCyclopediaSatelliteMode(minimap, getCyclopediaTilesDir(isSurfaceViewSelected()))
+	cyclopediaSatelliteReady = Cyclopedia.applyMapLayers(minimap, isSurfaceViewSelected())
 	Cyclopedia.updateLevelSeparatorState()
 
 	if minimap.updateCrossVisibility then
@@ -2361,10 +2356,11 @@ function refreshCyclopediaMapDownloadOverlay()
 end
 
 function refreshMapMinimapPreferences()
+	refreshHousePreview()
 	local minimap = getCyclopediaMinimap()
 	if minimap then
 		minimap:applyMinimapPreferences()
-		syncCyclopediaSatelliteMode(minimap, getCyclopediaTilesDir(isSurfaceViewSelected()))
+		cyclopediaSatelliteReady = Cyclopedia.applyMapLayers(minimap, isSurfaceViewSelected())
 		Cyclopedia.updateLevelSeparatorState()
 	end
 	refreshCyclopediaMapDownloadOverlay()
@@ -2409,7 +2405,7 @@ local function updateCyclopediaCamera(forceCenter)
 	virtualFloor = minimapWidget:getCameraPosition().z
 
 	refreshVirtualFloors()
-	syncCyclopediaSatelliteMode(minimapWidget, getCyclopediaTilesDir(useSurface))
+	cyclopediaSatelliteReady = Cyclopedia.applyMapLayers(minimapWidget, useSurface)
 	Cyclopedia.updateLevelSeparatorState()
 	updateCenterButton(minimapWidget)
 

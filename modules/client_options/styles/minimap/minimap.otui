@@ -187,7 +187,7 @@ UIWidget
     width: 160
     visible: false
     !text: tr('Download Map HD')
-    !tooltip: tr('Download the static HD map for the minimap and Cyclopedia.')
+    !tooltip: tr('Download the Global860 HD map for the minimap and Cyclopedia.')
     @onClick: modules.client_options.toggleMinimapPackDownload(false)
 
   OptionsLabel
@@ -215,8 +215,8 @@ UIWidget
     margin-top: 5
     width: 160
     visible: false
-    !text: tr('Download Animation Map')
-    !tooltip: tr('Download animations for the static HD map. The same pack is used by the minimap and Cyclopedia.')
+    !text: tr('Download Animations')
+    !tooltip: tr('Optional animations for the minimap and Cyclopedia. Install the HD map first.')
     @onClick: modules.client_options.toggleMinimapPackDownload(true)
 
   OptionsLabel

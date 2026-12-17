@@ -1,38 +1,388 @@
+HouseLabel < Label
+  font: Verdana Bold-11px
+  color: #c0c0c0
+  height: 16
+  text-auto-resize: false
+  text-align: left
+  phantom: true
+
+HouseFrame < Panel
+  image-source: /images/ui/2pixel-up-frame-borderimage
+  image-border: 2
+  padding: 6
+  anchors.top: parent.top
+  anchors.bottom: parent.bottom
+  margin-top: 59
+
+HouseSprite < UISprite
+  anchors.left: parent.left
+  anchors.top: parent.top
+  phantom: true
+
+HouseShade < UIWidget
+  anchors.left: parent.left
+  anchors.top: parent.top
+  background-color: #10101882
+  phantom: true
+
+HouseHighlight < HouseShade
+  background-color: #ffdf00
+
+HouseMap < UIMinimap
+  anchors.fill: parent
+  margin: 2
+  phantom: true
+  focusable: false
+  draggable: false
+  autowalk: false
+  clipping: true
+  color: #336699
+
+HouseControl < UIButton
+  size: 20 20
+  image-source: /images/automap/automap_buttons
+  $hover !disabled:
+    image-color: #ffffff
+    opacity: 0.8
+  $disabled:
+    opacity: 0.4
+
+HouseRow < UIButton
+  height: 54
+  image-source: /images/ui/2pixel-up-frame-borderimage
+  image-border: 2
+  border-width: 1
+  border-color: #00000000
+  $hover:
+    border-color: #999999
+  $on:
+    border-color: #ffffff
+
+  HouseLabel
+    id: name
+    anchors.top: parent.top
+    anchors.left: parent.left
+    anchors.right: parent.right
+    margin: 2 2 0 2
+    image-source: /images/ui/panel_flat
+    image-border: 1
+    text-align: center
+
+  HouseLabel
+    id: sizeLabel
+    anchors.top: name.bottom
+    anchors.left: parent.left
+    margin-left: 7
+    width: 109
+
+  HouseLabel
+    id: beds
+    anchors.top: name.bottom
+    anchors.left: prev.right
+    width: 107
+
+  HouseLabel
+    id: price
+    anchors.top: name.bottom
+    anchors.left: prev.right
+    text-auto-resize: true
+    color: #eeeeee
+
+  UIWidget
+    id: coin
+    anchors.left: price.right
+    anchors.verticalCenter: price.verticalCenter
+    margin-left: 3
+    image-source: /images/icons/icon-goldcoin
+    size: 9 9
+    phantom: true
+
+  HouseLabel
+    text: Status:
+    anchors.top: sizeLabel.bottom
+    anchors.left: sizeLabel.left
+    width: 53
+
+  HouseLabel
+    id: status
+    anchors.top: sizeLabel.bottom
+    anchors.left: prev.right
+    anchors.right: parent.right
+    margin-right: 5
+
+  UIWidget
+    id: occupiedCheck
+    size: 12 9
+    anchors.left: status.left
+    anchors.verticalCenter: status.verticalCenter
+    image-source: /game_cyclopedia/images/checkmark-icon
+    phantom: true
+    visible: false
+
 UIWidget
   id: Cat3
   anchors.fill: parent
-  visible: false
+  margin: 10 2 0 2
 
-  UIWidget
-    id: PlaceholderPanel
-    anchors.fill: parent
-    margin-top: 11
-    margin-left: 2
-    margin-right: 2
-    margin-bottom: 2
-    image-source: /images/ui/t2pixel-up-frame-borderimage
-    image-border: 10
+  HouseFrame
+    anchors.bottom: none
+    anchors.left: parent.left
+    anchors.right: parent.right
+    margin-top: 0
+    height: 55
+    phantom: true
 
-    Label
-      id: PlaceholderTitle
-      anchors.horizontalCenter: parent.horizontalCenter
-      anchors.verticalCenter: parent.verticalCenter
-      margin-bottom: 24
-      !text: tr('Houses')
-      font: verdana-11px-rounded
-      color: #C0C0C0
+  ComboBox
+    id: town
+    anchors.top: parent.top
+    anchors.left: parent.left
+    margin: 5 0 0 6
+    width: 213
+    &menuScroll: true
+    &menuHeight: 300
+    menu-scroll-step: 57
+
+  ComboBox
+    id: occupancy
+    anchors.top: town.top
+    anchors.left: prev.right
+    margin-left: 5
+    width: 213
+
+  ComboBox
+    id: sort
+    anchors.top: town.top
+    anchors.left: prev.right
+    margin-left: 5
+    anchors.right: parent.right
+    margin-right: 6
+
+  TextEdit
+    id: search
+    anchors.left: town.left
+    anchors.right: town.right
+    anchors.top: town.bottom
+    margin-top: 4
+    max-length: 64
+    placeholder: Search house, city or owner
+
+  CheckBoxCircle
+    id: all
+    text: All
+    anchors.left: prev.right
+    anchors.verticalCenter: search.verticalCenter
+    margin-left: 15
+    width: 48
+
+  CheckBoxCircle
+    id: homes
+    text: Houses and Flats
+    anchors.left: prev.right
+    anchors.verticalCenter: search.verticalCenter
+    margin-left: 4
+    width: 138
+
+  CheckBoxCircle
+    id: halls
+    text: Guildhalls
+    anchors.left: prev.right
+    anchors.verticalCenter: search.verticalCenter
+    margin-left: 4
+    width: 97
+
+  Button
+    id: refresh
+    anchors.right: sort.right
+    anchors.verticalCenter: search.verticalCenter
+    width: 80
+    text: Refresh
+
+  HouseFrame
+    id: detail
+    anchors.left: parent.left
+    width: 246
+
+    FlatPanel
+      id: mapFrame
+      anchors.top: parent.top
+      anchors.left: parent.left
+      width: 186
+      height: 207
+      clipping: true
+
+      HouseMap
+        id: ground
+        visible: false
+
+      HouseMap
+        id: preview
+        phantom: false
+        draggable: true
+
+      UIWidget
+        id: plan
+        layout: anchor
+        anchors.fill: preview
+        clipping: true
+        phantom: true
+
+      UIWidget
+        id: pulse
+        anchors.fill: preview
+        clipping: true
+        phantom: true
+        visible: false
+        opacity: 0
+
+      UIWidget
+        id: marker
+        anchors.left: preview.left
+        anchors.top: preview.top
+        size: 16 16
+        image-source: /game_cyclopedia/images/icon-map-house
+        phantom: true
+
+    UIButton
+      id: rose
+      anchors.top: parent.top
+      anchors.right: parent.right
+      image-source: /images/automap/automap_rose
+      image-clip: 0 0 43 43
+      size: 43 43
+      tooltip: Pan preview
+
+      UIWidget
+        anchors.centerIn: parent
+        image-source: /game_cyclopedia/images/icon-map-house
+        size: 16 16
+        phantom: true
+
+    HouseControl
+      id: zoomIn
+      image-clip: 0 40 20 20
+      tooltip: Zoom in
+      anchors.left: rose.left
+      anchors.top: rose.bottom
+      margin-top: 3
+
+    HouseControl
+      id: zoomOut
+      image-clip: 0 20 20 20
+      tooltip: Zoom out
+      anchors.left: rose.left
+      anchors.top: zoomIn.bottom
+      margin-top: 3
+
+    HouseControl
+      id: reset
+      image-clip: 0 0 20 20
+      tooltip: Reset view
+      anchors.left: rose.left
+      anchors.top: zoomOut.bottom
+      margin-top: 3
+
+    HouseControl
+      id: up
+      image-clip: 0 60 20 20
+      tooltip: Floor up
+      anchors.right: rose.right
+      anchors.top: rose.bottom
+      margin-top: 3
+
+    HouseControl
+      id: down
+      image-clip: 0 80 20 20
+      tooltip: Floor down
+      anchors.right: rose.right
+      anchors.top: up.bottom
+      margin-top: 3
+
+    HouseLabel
+      id: floor
+      anchors.left: rose.left
+      anchors.right: rose.right
+      anchors.top: reset.bottom
       text-align: center
-      text-auto-resize: true
+      margin-top: 4
 
-    Label
-      id: PlaceholderMessage
-      anchors.horizontalCenter: parent.horizontalCenter
-      anchors.top: PlaceholderTitle.bottom
-      margin-top: 8
-      !text: tr('This section is not available yet.\nHouse auctions and listings will be added in a future update.')
-      font: verdana-11px-monochrome
-      color: #909090
+    HouseLabel
+      id: title
+      anchors.top: mapFrame.bottom
+      anchors.left: parent.left
+      anchors.right: parent.right
+      margin-top: 6
+      color: #ffffff
+
+    HouseLabel
+      id: location
+      anchors.top: prev.bottom
+      anchors.left: parent.left
+      anchors.right: parent.right
+      margin-top: 1
+      color: #c0c0c0
+
+    HouseLabel
+      id: owner
+      anchors.top: prev.bottom
+      anchors.left: parent.left
+      anchors.right: parent.right
+      margin-top: 1
+      color: #c0c0c0
+
+    HouseLabel
+      id: cost
+      anchors.top: prev.bottom
+      anchors.left: parent.left
+      anchors.right: parent.right
+      margin-top: 1
+      color: #f4cf78
+
+    Button
+      id: locate
+      anchors.left: parent.left
+      anchors.bottom: parent.bottom
+      width: 110
+      font: Verdana Bold-11px
+      text: Show on map
+
+    Button
+      id: buy
+      anchors.left: locate.right
+      anchors.right: parent.right
+      anchors.bottom: parent.bottom
+      margin-left: 5
+      font: Verdana Bold-11px
+      text: Buy property
+
+  HouseFrame
+    id: listing
+    anchors.left: detail.right
+    anchors.right: parent.right
+    margin-left: 4
+    padding: 3
+
+    VerticalScrollBar
+      id: scroll
+      anchors.top: parent.top
+      anchors.bottom: parent.bottom
+      anchors.right: parent.right
+      step: 1
+
+    Panel
+      id: rows
+      anchors.top: parent.top
+      anchors.left: parent.left
+      anchors.right: scroll.left
+      anchors.bottom: parent.bottom
+      margin-right: 3
+      layout:
+        type: verticalBox
+        spacing: 3
+
+    HouseLabel
+      id: notice
+      anchors.centerIn: parent
       text-align: center
-      text-auto-resize: true
-      text-wrap: true
-      width: 420
+      width: 260
+      height: 24
+      background-color: #252525f5

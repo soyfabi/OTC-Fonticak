@@ -360,11 +360,16 @@ uint16_t readU16FromBuffer(const uint8_t* data, size_t& offset) {
 
 ImagePtr SpriteManager::getSpriteImage(const int id, const FileStreamPtr& file)
 {
+    return decodeSprite(id, file, m_spritesOffset, m_baseSpriteSize, g_game.getFeature(Otc::GameSpritesAlphaChannel));
+}
+
+ImagePtr SpriteManager::decodeSprite(const int id, const FileStreamPtr& file, uint32_t offsetTable, int spriteSize, bool useAlpha)
+{
     if (id == 0 || !file)
         return nullptr;
 
     try {
-        file->seek(((id - 1) * 4) + m_spritesOffset);
+        file->seek(((id - 1) * 4) + offsetTable);
         const uint32_t spriteAddress = file->getU32();
         if (spriteAddress == 0)
             return nullptr;
@@ -373,11 +378,9 @@ ImagePtr SpriteManager::getSpriteImage(const int id, const FileStreamPtr& file)
         file->skip(3); // Skip RGB color key
 
         const uint16_t pixelDataSize = file->getU16();
-        const int spriteSize = m_baseSpriteSize;
         const int totalPixels = spriteSize * spriteSize;
         const int maxWriteSize = totalPixels * 4;
 
-        const bool useAlpha = g_game.getFeature(Otc::GameSpritesAlphaChannel);
         const uint8_t channels = useAlpha ? 4 : 3;
 
         static thread_local std::vector<uint8_t> spriteBuffer;

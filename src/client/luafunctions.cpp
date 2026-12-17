@@ -213,11 +213,12 @@ void Client::registerLuaFunctions()
     g_lua.bindSingletonFunction("g_minimap", "canUninstallPack", &Minimap::canUninstallPack, &g_minimap);
     g_lua.bindSingletonFunction("g_minimap", "uninstallPack", &Minimap::uninstallPack, &g_minimap);
     g_lua.bindSingletonFunction("g_minimap", "getPackDownloadProgress", &Minimap::getPackDownloadProgress, &g_minimap);
-    g_lua.bindSingletonFunction("g_minimap", "getPackDownloadSizeMb", &Minimap::getPackDownloadSizeMb, &g_minimap);
+    g_lua.bindSingletonFunction("g_minimap", "getPackDownloadSizeKb", &Minimap::getPackDownloadSizeKb, &g_minimap);
     g_lua.bindSingletonFunction("g_minimap", "clean", &Minimap::clean, &g_minimap);
     g_lua.bindSingletonFunction("g_minimap", "loadImage", &Minimap::loadImage, &g_minimap);
     g_lua.bindSingletonFunction("g_minimap", "saveImage", &Minimap::saveImage, &g_minimap);
     g_lua.bindSingletonFunction("g_minimap", "loadOtmm", &Minimap::loadOtmm, &g_minimap);
+    g_lua.bindSingletonFunction("g_minimap", "loadBaseOtmm", &Minimap::loadBaseOtmm, &g_minimap);
     g_lua.bindSingletonFunction("g_minimap", "saveOtmm", &Minimap::saveOtmm, &g_minimap);
 
     g_lua.registerSingletonClass("g_satelliteMap");
