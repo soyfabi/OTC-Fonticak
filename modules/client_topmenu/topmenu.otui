@@ -39,8 +39,14 @@ TopMenuPanel
   anchors.horizontalCenter: parent.horizontalCenter
   width: 1020
   height: 32
-  image-source: /images/ui/top_bar_login
-  image-border: 5
+  image-source: /images/ui/popupwindow-rounded
+  image-clip: 0 175 236 32
+  image-border: 6
+
+  $on:
+    image-source: /images/ui/top_bar_login
+    image-clip: 0 0 1020 32
+    image-border: 5
 
   TopMenuButtonsPanel
     id: topLeftTogglesPanel

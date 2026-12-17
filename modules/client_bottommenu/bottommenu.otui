@@ -1,5 +1,28 @@
+LoginBottomTitle < Label
+  phantom: true
+  font: verdana-11px-antialised
+  text-offset: 0 2
+  text-align: top
+  anchors.top: parent.top
+  anchors.bottom: parent.bottom
+  anchors.left: parent.left
+  anchors.right: parent.right
+  opacity: 0.5
+
+LoginBottomWindow < MiniQtWindow
+  anchors.bottom: parent.bottom
+  anchors.top: parent.top
+  anchors.left: prev.right
+  margin-left: 1
+  image-source: /images/ui/popupwindow-rounded
+  image-clip: 0 0 236 116
+  image-border: 6
+  image-border-top: 17
+  image-border-bottom: 6
+  draggable: false
+
 ShowOffWidget < UIWidget
-  size: 1020 1000
+  size: 560 64
   anchors.left: parent.left
   anchors.top: parent.top
 
@@ -13,17 +36,16 @@ ShowOffWidget < UIWidget
 
   UITextEdit
     id: description
-    size: 465 0
+    size: 465 64
     ttf-font: verdana-bold
     ttf-font-size: 10
     anchors.left: image.right
     anchors.top: parent.top
-    anchors.bottom: parent.bottom
     margin-left: 2
     color: #c0c0c0ff
     multiline: true
     text-wrap: true
-    text-auto-resize: true
+    text-align: left
     editable: false
     selectable: true
     focusable: false
@@ -37,7 +59,6 @@ Panel
   size: 1020 116
   anchors.bottom: parent.bottom
   anchors.horizontalCenter: parent.horizontalCenter
-  image-source: /images/ui/panel_top
   
   Label
     phantom: true
@@ -58,40 +79,23 @@ Panel
     anchors.bottom: parent.bottom
     anchors.top: parent.top
     anchors.left: parent.left
-    size: 605 116
+    size: 603 116
+    image-source: /images/ui/popupwindow-rounded
+    image-clip: 0 0 236 116
+    image-border: 6
+    image-border-top: 17
+    image-border-bottom: 6
     draggable: false
 
-    Label
+    LoginBottomTitle
       id: showOffWindowText
-      !text: tr('Random Hint')
-      font: verdana-11px-antialised
-      text-offset: 0 2
-      text-align: top
-      anchors.top: parent.top
-      anchors.bottom: parent.bottom
-      anchors.left: parent.left
-      anchors.right: parent.right
-      opacity: 0.5
 
-  MiniQtWindow
+  LoginBottomWindow
     id: eventsWindow
-    anchors.bottom: parent.bottom
-    anchors.top: parent.top
-    anchors.left: prev.right
-    margin-left: 1
-    size: 246 116
-    draggable: false
+    width: 246
 
-    Label
+    LoginBottomTitle
       !text: tr('Event Schedule')
-      font: verdana-11px-antialised
-      text-offset: 0 2
-      text-align: top
-      anchors.top: parent.top
-      anchors.bottom: parent.bottom
-      anchors.left: parent.left
-      anchors.right: parent.right
-      opacity: 0.5
 
     UIWidget
       anchors.top: parent.top
@@ -135,26 +139,12 @@ Panel
         anchors.bottom: parent.bottom
         @onClick: onClickOnCalendar()
 
-  MiniQtWindow
+  LoginBottomWindow
     id: boostedWindow
-    anchors.bottom: parent.bottom
-    anchors.top: parent.top
-    anchors.left: prev.right
-    margin-left: 1
-    size: 169 116
-    draggable: false
+    width: 169
 
-    Label
+    LoginBottomTitle
       !text: tr('Boosted')
-      font: verdana-11px-antialised
-      text-offset: 0 2
-      text-align: top
-      anchors.top: parent.top
-      anchors.bottom: parent.bottom
-      anchors.left: parent.left
-      anchors.right: parent.right
-      opacity: 0.5
-      phantom: true
 
     Panel
       id: creaturePanel
@@ -166,6 +156,7 @@ Panel
 
       Creature
         id: creature
+        visible: false
         size: 64 64
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.verticalCenter: parent.verticalCenter
@@ -178,7 +169,7 @@ Panel
         id: monsterImage
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.verticalCenter: parent.verticalCenter
-        visible: false
+        image-source: images/icon-questionmark
 
       UIWidget
         id: creatureHitArea
@@ -203,6 +194,7 @@ Panel
 
       Creature
         id: boss
+        visible: false
         size: 64 64
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.verticalCenter: parent.verticalCenter
@@ -215,7 +207,7 @@ Panel
         id: bossImage
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.verticalCenter: parent.verticalCenter
-        visible: false
+        image-source: images/icon-questionmark
 
       UIWidget
         id: bossHitArea

@@ -7,6 +7,13 @@ locale = {
   thousandsSeperator = ' ',
 
   translation = {
+    ["Game Tip"] = "Porada",
+    ["Hover over the boosted creature and boss to see their names before choosing where to hunt."] = "Najedź kursorem na wyróżnionego potwora i bossa, aby poznać ich nazwy przed polowaniem.",
+    ["Mark the entrance to a new cave on your minimap. A second marker at the exit can save you a long walk back."] = "Zaznacz wejście do nowej jaskini na minimapie. Drugi znacznik przy wyjściu może skrócić drogę powrotną.",
+    ["Assign a hotkey to your healing spell and another to your potions. Try both before your next hunt."] = "Przypisz osobne skróty do zaklęcia leczącego i mikstur. Sprawdź oba przed polowaniem.",
+    ["Check your free capacity before leaving town. Deposit heavy loot so you have room for supplies."] = "Sprawdź wolny udźwig przed wyjściem z miasta. Zostaw ciężkie łupy w depozycie, aby zabrać więcej zapasów.",
+    ["When several monsters approach, retreat into a narrow passage to limit how many can reach you at once."] = "Gdy zbliża się kilka potworów, wycofaj się do wąskiego przejścia. Mniej wrogów zaatakuje cię jednocześnie.",
+    ["Keep your potions and runes in a separate backpack so they are easy to find when your loot bag fills up."] = "Trzymaj mikstury i runy w osobnym plecaku, aby łatwo je znaleźć, gdy plecak z łupami się zapełni.",
     ["%d of experience per hour"] = false,
     ["%s XP for next level"] = false,
     ["%s has finished the request"] = false,

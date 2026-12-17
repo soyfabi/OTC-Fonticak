@@ -734,6 +734,7 @@ function extendedView(extendedView)
         return
     end
     topMenu:breakAnchors()
+    topMenu:setOn(extendedView)
     if extendedView then
         topMenu:show()
         topMenu:addAnchor(AnchorLeft, 'parent', AnchorLeft)

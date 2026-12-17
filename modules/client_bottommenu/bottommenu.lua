@@ -26,17 +26,26 @@ local bossImage
 local pendingBoostedData
 local BOOSTED_WALK_SPEED = 1000
 
-local default_info = {
-    -- hint 1
-    {
-        image = "images/randomhint",
-        Title = "Enabling Boosted Creature Panel",
-        description = "Boosted creatures panel requires configuring a webservice (init.lua) and preloading a client version by either setting one server in Servers_init (init.lua) or by altering entergame.lua.\n\nFor more hints, visit:\t\t https://github.com/mehah/otclient/wiki"
-    },
-
-    -- hint 2
-    -- {image = "image of label", Title = "title", description = "your hint here"},
+local gameTips = {
+    "Hover over the boosted creature and boss to see their names before choosing where to hunt.",
+    "Mark the entrance to a new cave on your minimap. A second marker at the exit can save you a long walk back.",
+    "Assign a hotkey to your healing spell and another to your potions. Try both before your next hunt.",
+    "Check your free capacity before leaving town. Deposit heavy loot so you have room for supplies.",
+    "When several monsters approach, retreat into a narrow passage to limit how many can reach you at once.",
+    "Keep your potions and runes in a separate backpack so they are easy to find when your loot bag fills up.",
 }
+local tipIndex
+local showOffWidget
+
+local function showRandomTip()
+    local index = math.random(#gameTips - (tipIndex and 1 or 0))
+    if tipIndex and index >= tipIndex then
+        index = index + 1
+    end
+    tipIndex = index
+    showOffWindow.title:setText(tr('Game Tip'))
+    showOffWidget.description:setText(tr(gameTips[index]))
+end
 
 function init()
     bottomMenu = g_ui.displayUI('bottommenu')
@@ -60,31 +69,11 @@ function init()
     monsterImage = boostedWindow:recursiveGetChildById('monsterImage')
     bossImage = boostedWindow:recursiveGetChildById('bossImage')
 
-    local hasBoostedSource = hasBoostedCreatureSource()
-    if not hasBoostedSource and default_info then
-        local scrollable = showOffWindow:recursiveGetChildById('contentsPanel')
-        local widget = g_ui.createWidget('ShowOffWidget', scrollable)
-        local description = widget:recursiveGetChildById('description')
-        local image = widget:recursiveGetChildById('image')
+    showOffWidget = g_ui.createWidget('ShowOffWidget', showOffWindow.contentsPanel)
+    showOffWidget.image:setImageSource('images/randomhint')
+    math.randomseed(os.time())
+    showRandomTip()
 
-        math.randomseed(os.time())
-        local randomIndex = math.random(1, #default_info)
-        local randomItem = default_info[randomIndex]
-        showOffWindow.title:setText(tr(randomItem.Title))
-        image:setImageSource(randomItem.image)
-        description:setText(tr(randomItem.description))
-        monsterOutfit:setVisible(false)
-        bossOutfit:setVisible(false)
-        widget:resize(widget:getWidth(), description:getHeight())
-
-        monsterImage:setImageSource("images/icon-questionmark")
-        monsterImage:setVisible(true)
-        bossImage:setImageSource("images/icon-questionmark")
-        bossImage:setVisible(true)
-    elseif monsterImage and bossImage then
-        monsterImage:setVisible(false)
-        bossImage:setVisible(false)
-    end
     if g_game.isOnline() then
         hide()
     end
@@ -109,6 +98,9 @@ function hide()
 end
 
 function show()
+    if tipIndex and bottomMenu:isHidden() then
+        showRandomTip()
+    end
     bottomMenu:show()
     bottomMenu:raise()
     bottomMenu:focus()
@@ -116,25 +108,31 @@ end
 
 -- @ Store showoff
 function setShowOffData(data)
-    local widget = g_ui.createWidget('ShowOffWidget', showOffWindow)
-    local image = widget:recursiveGetChildById('image')
+    if not data or not data.description or data.description == '' then
+        return
+    end
 
+    tipIndex = nil
+    showOffWindow.title:setText(data.title or '')
+    showOffWidget.description:setText(data.description)
+    local height = math.max(64, showOffWidget.description:getTextTotalSize().height + 2)
+    showOffWidget.description:setHeight(height)
+    showOffWidget:setHeight(height)
+    local image = showOffWidget.image
+    image.pendingUrl = nil
     if data.image and data.image:sub(1, 4):lower() == "http" then
+        image:setImageSource('')
+        image.pendingUrl = data.image
         HTTP.downloadImage(data.image, function(path, err)
             if err then
                 g_logger.warning("HTTP error: " .. err .. " - " .. data.image)
-                return
+            elseif not image:isDestroyed() and image.pendingUrl == data.image then
+                image:setImageSource(path)
             end
-            image:setImageSource(path)
         end)
     else
-        image:setImage(data.image)
+        image:setImageSource(data.image or '')
     end
-
-    local description = widget:recursiveGetChildById('description')
-
-    showOffWindow.title:setText(tr(data.title))
-    description:setText(tr(data.description))
 end
 
 -- @ Calendar/Events scheduler
@@ -529,19 +527,6 @@ function onClickOnNextCalendar()
     end
 
     reloadEventsSchedulerCurrentPage()
-end
-
-function hasBoostedCreatureSource()
-    if Services and Services.status and Services.status ~= '' then
-        return true
-    end
-
-    if not BoostedCreatures then
-        return false
-    end
-
-    return (BoostedCreatures.creatureraceid or BoostedCreatures.raceid or BoostedCreatures.creatureLookType or BoostedCreatures.creaturelooktype)
-        or (BoostedCreatures.bossraceid or BoostedCreatures.bossLookType or BoostedCreatures.bosslooktype)
 end
 
 local function normalizeBoostedData(data)

@@ -8,6 +8,13 @@ locale = {
   thousandsSeperator = ' ',
 
   translation = {
+    ["Game Tip"] = "Speltips",
+    ["Hover over the boosted creature and boss to see their names before choosing where to hunt."] = "Håll muspekaren över dagens monster och boss för att se deras namn innan du väljer var du vill jaga.",
+    ["Mark the entrance to a new cave on your minimap. A second marker at the exit can save you a long walk back."] = "Markera ingången till en ny grotta på minikartan. En andra markering vid utgången kan spara dig en lång omväg.",
+    ["Assign a hotkey to your healing spell and another to your potions. Try both before your next hunt."] = "Välj en snabbtangent för din läkeformel och en för dina drycker. Testa båda före nästa jakt.",
+    ["Check your free capacity before leaving town. Deposit heavy loot so you have room for supplies."] = "Kontrollera hur mycket du kan bära innan du lämnar staden. Lämna tungt byte i depån för att få plats med proviant.",
+    ["When several monsters approach, retreat into a narrow passage to limit how many can reach you at once."] = "Dra dig tillbaka till en smal passage när flera monster närmar sig. Då kan färre nå dig samtidigt.",
+    ["Keep your potions and runes in a separate backpack so they are easy to find when your loot bag fills up."] = "Förvara drycker och runor i en separat ryggsäck så att du enkelt hittar dem när väskan med byte blir full.",
     ["%d of experience per hour"] = "%d erfarenhet per timme",
     ["%s has finished the request"] = "%s har avslutat förfrågan",
     ["%s has logged in."] = "%s har loggat in.",
