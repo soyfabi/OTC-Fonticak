@@ -1,5 +1,6 @@
-local OPCODE, LIST, BUY, ERROR = 0x4D, 1, 2, 3
-local VISIBLE_ROWS, DISABLED = 6, 4294967295
+-- Actions 1 and 2 used U32 prices. Distinct actions prevent mixed-version decoding.
+local OPCODE, LIST, BUY, ERROR = 0x4D, 4, 5, 3
+local VISIBLE_ROWS = 6
 local UI, confirmation, timeout, pending
 local refreshAfter, needsRefresh = 0, false
 local houses, filtered, incoming = {}, {}, {}
@@ -30,12 +31,24 @@ function Cyclopedia.clearHousesUI()
     houses, filtered = {}, {}
 end
 
+-- LuaJIT numbers lose integer precision above 2^53. Keep the little-endian
+-- U64 words intact for confirmation and split the display into decimal groups.
+local function readPrice(msg)
+    local low = msg:getU32()
+    local high = msg:getU32()
+    local group, word = 1000000, 4294967296
+    local tail = (high % group) * word + low
+    local head = math.floor(high / group) * word + math.floor(tail / group)
+    local digits = head == 0 and tostring(tail) or string.format('%.0f%06d', head, tail % group)
+    return {low = low, high = high, text = comma_value(digits)}
+end
+
 local function priceText(house)
-    return house.price == DISABLED and '-' or comma_value(house.price)
+    return house.price and house.price.text or '-'
 end
 
 local function canBuy(house)
-    return house ~= nil and not pending and not needsRefresh and not house.occupied and house.price ~= DISABLED
+    return house ~= nil and not pending and not needsRefresh and not house.occupied and house.price ~= nil
 end
 
 local function selectHouse(house)
@@ -54,7 +67,7 @@ local function selectHouse(house)
     detail.location:setText(house.town .. (house.guildhall and '  -  Guildhall' or '  -  House'))
     detail.owner:setText(house.occupied and ('Owner: ' .. (house.owner ~= '' and house.owner or 'Unknown')) or 'Available')
     detail.owner:setColor(house.occupied and '#c0c0c0' or '#9cdb8b')
-    detail.cost:setText(house.price == DISABLED and 'Purchases disabled' or 'Price: ' .. priceText(house) .. ' gold')
+    detail.cost:setText(house.price and 'Price: ' .. priceText(house) .. ' gold' or 'Purchases disabled')
     detail.buy:setText(house.occupied and 'Occupied' or (house.guildhall and 'Buy guildhall' or 'Buy house'))
 end
 
@@ -72,7 +85,7 @@ local function renderRows()
             row.sizeLabel:setText('Size: ' .. house.size .. ' sqm')
             row.beds:setText('Max. Beds: ' .. house.beds)
             row.price:setText('Price: ' .. priceText(house))
-            row.coin:setVisible(house.price ~= DISABLED)
+            row.coin:setVisible(house.price ~= nil)
             local owner = house.owner ~= '' and ' by ' .. house.owner or ''
             row.status:setText(house.occupied and 'Occupied' .. owner or 'Available')
             row.status:setColor(house.occupied and '#cccccc' or '#8be879')
@@ -99,7 +112,15 @@ local function filter(reset)
     end
     table.sort(filtered, function(a, b)
         if sort == 2 and a.size ~= b.size then return a.size > b.size end
-        if sort == 3 and a.price ~= b.price then return a.price < b.price end
+        if sort == 3 then
+            if not a.price or not b.price then
+                if a.price ~= b.price then return a.price ~= nil end
+            elseif a.price.high ~= b.price.high then
+                return a.price.high < b.price.high
+            elseif a.price.low ~= b.price.low then
+                return a.price.low < b.price.low
+            end
+        end
         if a.sortName ~= b.sortName then return a.sortName < b.sortName end
         return a.id < b.id
     end)
@@ -151,7 +172,8 @@ local function request(action, house)
     if action == BUY then
         msg:addU32(house.id)
         msg:addU8(house.guildhall and 1 or 0)
-        msg:addU32(house.price)
+        msg:addU32(house.price.low)
+        msg:addU32(house.price.high)
     end
     pending = action
     UI.refresh:disable()
@@ -195,7 +217,7 @@ local function readHouse(msg)
     h.owner = msg:getString()
     h.size = msg:getU16()
     h.beds = msg:getU16()
-    h.price = msg:getU32()
+    if msg:getU8() == 1 then h.price = readPrice(msg) end
     h.pos = { x = msg:getU16(), y = msg:getU16(), z = msg:getU8() }
     h.search = (h.name .. ' ' .. h.town .. ' ' .. h.owner):lower()
     return h
