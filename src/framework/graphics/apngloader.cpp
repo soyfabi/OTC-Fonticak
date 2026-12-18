@@ -64,12 +64,12 @@ int shift2[4] = { 6,4,2,0 };
 int mask1[8] = { 128,64,32,16,8,4,2,1 };
 int shift1[8] = { 7,6,5,4,3,2,1,0 };
 
-uint32_t    keep_original = 1;
-uint8_t   pal[256][3];
-uint8_t   trns[256];
-uint32_t    palsize, trnssize;
-uint32_t    hasTRNS;
-uint16_t  trns1, trns2, trns3;
+// Concurrent PNG decoders must not overwrite another image's palette or alpha.
+thread_local uint8_t pal[256][3];
+thread_local uint8_t trns[256];
+thread_local uint32_t palsize, trnssize;
+thread_local uint32_t hasTRNS;
+thread_local uint16_t trns1, trns2, trns3;
 
 #ifdef _MSC_VER
 #pragma warning( push )
@@ -299,7 +299,6 @@ void compose3(uint8_t* dst1, const uint32_t dstbytes1, uint8_t* dst2, const uint
                 } else
                     if (a != 0) {
                         if ((a2 = (*dp2) >> 24) != 0) {
-                            keep_original = 0;
                             const int u = a * 255;
                             const int v = (255 - a) * a2;
                             const int al = 255 * 255 - (255 - a) * (255 - a2);
@@ -440,6 +439,7 @@ int load_apng(std::stringstream& file, apng_data* apng)
     uint8_t  coltype, compr, filter, interl;
     z_stream        zstream;
     memset(apng, 0, sizeof(apng_data));
+    palsize = trnssize = 0;
 
     for (i = 0; i < 256; i++) {
         pal[i][0] = i;
@@ -630,9 +630,9 @@ int load_apng(std::stringstream& file, apng_data* apng)
 
                                 for (j = 0; j < h0; j++) {
                                     switch (coltype) {
-                                        case 0:  memset(pDst2, 0, w0 * 4); if (hasTRNS) memset(pDst1, trns[1], w0); else keep_original = 0; break;
-                                        case 2:  memset(pDst2, 0, w0 * 4); if (hasTRNS) for (i = 0; i < w0; i++) { pDst1[i * 3] = trns[1]; pDst1[i * 3 + 1] = trns[3]; pDst1[i * 3 + 2] = trns[5]; } else keep_original = 0; break;
-                                        case 3:  memset(pDst2, 0, w0 * 4); if (trns_idx >= 0) memset(pDst1, trns_idx, w0); else keep_original = 0; break;
+                                        case 0:  memset(pDst2, 0, w0 * 4); if (hasTRNS) memset(pDst1, trns[1], w0); break;
+                                        case 2:  memset(pDst2, 0, w0 * 4); if (hasTRNS) for (i = 0; i < w0; i++) { pDst1[i * 3] = trns[1]; pDst1[i * 3 + 1] = trns[3]; pDst1[i * 3 + 2] = trns[5]; } break;
+                                        case 3:  memset(pDst2, 0, w0 * 4); if (trns_idx >= 0) memset(pDst1, trns_idx, w0); break;
                                         case 4:  memset(pDst1, 0, w0 * 2); break;
                                         case 6:  memset(pDst2, 0, w0 * 4); break;
                                     }

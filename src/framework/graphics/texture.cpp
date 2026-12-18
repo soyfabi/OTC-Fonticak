@@ -104,10 +104,18 @@ void Texture::uploadPixels(const ImagePtr& image, const bool buildMipmaps, const
 
     bind();
 
+    // Smooth HD map textures arrive in batches. Upload only the base level
+    // and let the GPU downsample it instead of blocking the render thread.
+    bool gpuMipmaps = buildMipmaps && getProp(smoothMinify);
+#ifndef OPENGL_ES
+    gpuMipmaps = gpuMipmaps && glGenerateMipmap != nullptr;
+#endif
     uint_fast8_t level = 0;
     do {
         setupPixels(level++, image->getSize(), image->getPixelData(), image->getBpp(), compress);
-    } while (buildMipmaps && image->nextMipmap());
+    } while (buildMipmaps && !gpuMipmaps && image->nextMipmap());
+    if (gpuMipmaps)
+        glGenerateMipmap(GL_TEXTURE_2D);
     if (buildMipmaps) setProp(Prop::buildMipmaps, true);
 
     setupWrap();

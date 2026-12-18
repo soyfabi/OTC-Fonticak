@@ -70,6 +70,7 @@ public:
     }
 
     ImagePtr getSpriteImage(int id, bool& isLoading);
+    static ImagePtr decodeSprite(int id, const FileStreamPtr& file, uint32_t offsetTable, int spriteSize, bool useAlpha);
     bool isLoaded() { return m_loaded; }
 
 private:

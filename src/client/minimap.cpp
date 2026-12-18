@@ -76,7 +76,6 @@ namespace
     constexpr size_t MaxQueuedHdDecodes = 12;
     constexpr char HdPackDir[] = "/data/minimap_hd/";
     constexpr char HdAnimationDir[] = "/data/minimap_hd/animation/";
-    constexpr char DownloadedAnimationDir[] = "/data/minimap_hd/animation-download/";
     // A discarded view can leave decode jobs running. Keep their queue bounded
     // and drain it before the resource manager closes the archives.
     BS::thread_pool& hdDecodePool()
@@ -88,31 +87,16 @@ namespace
     {
         const char* filename;
         const wchar_t* urlPath;
-        const char* mountPoint;
         uint64_t size;
         std::string_view sha256;
     };
 
     constexpr HdDownloadPack HdPacks[] = {
-        { "minimap-hd-v1.zip", L"/soyfabi/OTC-Fonticak/releases/download/minimap-hd-v1/minimap-hd-v1.zip",
-          HdPackDir, 639915537, "382052458e4ef3dbd0e43cd64507ffa931620b3da489f1793efde65e43982cbb" },
-        { "minimap-animation-v1.zip", L"/soyfabi/OTC-Fonticak/releases/download/minimap-animation-v1/minimap-animation-v1.zip",
-          DownloadedAnimationDir, 589071865, "9fdfd064965d463b68a8b5f22026f949764dd744bb01f315ba50c87f3ad7b791" }
+        { "global860-map-v3.zip", L"/soyfabi/OTC-Fonticak/releases/download/global860-hd-v3/global860-map-v3.zip",
+          97523053, "bd965f088ac1abe8fdf29009794253ca4734d42388531bd46d7ae5531e75dfcd" },
+        { "global860-animations-v3.zip", L"/soyfabi/OTC-Fonticak/releases/download/global860-hd-v3/global860-animations-v3.zip",
+          63643, "54f6cd7c53e75d7cc74f0f04d7a6590f82f5cd2232def190e9378faeeabf3e94" }
     };
-
-    bool hasStaticPackForAnimationDownload()
-    {
-        try {
-            const auto file = g_resources.openFile(std::string(HdPackDir) + "index.txt");
-            constexpr std::string_view expectedHeader = "ASTRAHD 1 16 32 1277983123 1277298068 4702";
-            std::array<char, expectedHeader.size() + 1> header{};
-            return file->size() >= header.size() && file->read(header.data(), 1, header.size()) == header.size() &&
-                std::string_view(header.data(), expectedHeader.size()) == expectedHeader &&
-                (header.back() == '\n' || header.back() == '\r');
-        } catch (const std::exception&) {
-            return false;
-        }
-    }
 
     std::filesystem::path archivePath(bool animations)
     {
@@ -274,6 +258,9 @@ namespace
             }
             if (!(input >> dat >> spr >> count) || count == 0 || count > MaxHdIndexEntries)
                 return false;
+            // The original v1 export uses the same sprites but has no Global860 coverage.
+            if (dat != 1277983123 || spr != 1277298068 || (!animations && count == 4702))
+                return false;
 
             const auto files = g_resources.listDirectoryFiles(directory);
             if (files.size() < count + 1)
@@ -348,17 +335,158 @@ namespace
     }
 }
 
-void MinimapBlock::update()
+// Immutable while decoder jobs are running. Each worker reads its own SPR stream
+// so the minimap never seeks a stream used by the game renderer.
+struct CompactHdMap
 {
-    if (!m_mustUpdate)
-        return;
+    std::vector<std::vector<uint32_t>> sequences;
 
+    struct Command
+    {
+        int16_t x, y;
+        uint32_t sequence;
+    };
+    static_assert(sizeof(Command) == 8);
+
+    template<typename T>
+    static T take(std::string_view& data)
+    {
+        if (data.size() < sizeof(T))
+            throw std::runtime_error("truncated minimap data");
+        T value;
+        std::memcpy(&value, data.data(), sizeof(value));
+        data.remove_prefix(sizeof(value));
+        return value;
+    }
+
+    static uint32_t readSprite(std::string_view& data)
+    {
+        const auto id = take<uint32_t>(data);
+        if (id > static_cast<uint32_t>(g_sprites.getSpritesCount()))
+            throw std::runtime_error("invalid minimap sprite");
+        return id;
+    }
+
+    CompactHdMap(std::string_view data, std::string_view phases)
+    {
+        if (data.empty())
+            throw std::runtime_error("missing sprite sequences");
+        while (!data.empty()) {
+            const auto count = take<uint8_t>(data);
+            if (!count || count > 64 || sequences.size() >= 65536)
+                throw std::runtime_error("invalid sprite sequence");
+            sequences.emplace_back(1, readSprite(data));
+            // Existing v2 installs can reuse their map without enabling the bundled phases.
+            for (unsigned i = 1; i < count; ++i)
+                take<uint32_t>(data);
+        }
+        while (!phases.empty()) {
+            auto& ids = sequences.at(take<uint16_t>(phases));
+            const auto count = take<uint8_t>(phases);
+            if (!count || count >= 64 || ids.size() != 1)
+                throw std::runtime_error("invalid animation sequence");
+            for (unsigned i = 0; i < count; ++i)
+                ids.push_back(readSprite(phases));
+        }
+    }
+
+    std::pair<ImagePtr, bool> render(uint64_t key, uint64_t tick) const
+    {
+        try {
+            const int level = key >> 40;
+            const int x = (key & 0xffff) / 16;
+            const int y = ((key >> 16) & 0xffff) / 16;
+            const int z = (key >> 32) & 0xff;
+            auto result = std::make_shared<Image>(Size(HdChunkPixels));
+            bool animated = false;
+            FileStreamPtr file;
+            static thread_local std::unordered_map<uint32_t, ImagePtr> sprites;
+            const auto draw = [&](Command cmd, int cx, int cy) {
+                const auto& ids = sequences.at(cmd.sequence);
+                animated |= ids.size() > 1;
+                const auto id = ids[tick % ids.size()];
+                if (!id)
+                    return;
+                if (sprites.size() >= 4096)
+                    sprites.clear();
+                auto& image = sprites[id];
+                if (!image) {
+                    if (!file)
+                        file = g_resources.openFile("/things/860/Tibia.spr");
+                    image = SpriteManager::decodeSprite(id, file, 8, 32, false);
+                    if (!image)
+                        return;
+                }
+                // A sprite crossing a chunk edge is present in both command lists.
+                // Sample only the part owned by this chunk.
+                const auto src = image->getPixelData();
+                const auto dst = result->getPixelData();
+                const int ox = (cx - x) * HdChunkPixels;
+                const int oy = (cy - y) * HdChunkPixels;
+                for (int sy = level / 2; sy < 32; sy += level) {
+                    const int py = cmd.y + sy;
+                    if (py < 0 || py >= HdChunkPixels)
+                        continue;
+                    for (int sx = level / 2; sx < 32; sx += level) {
+                        const int px = cmd.x + sx;
+                        const auto pixel = src + 4 * (sy * 32 + sx);
+                        if (px >= 0 && px < HdChunkPixels && pixel[3])
+                            std::memcpy(dst + 4 * (((oy + py) / level) * HdChunkPixels + (ox + px) / level), pixel, 4);
+                    }
+                }
+            };
+
+            // Each block contains sixteen length-prefixed 16x16 tile lists.
+            for (int gy = y / 4; gy <= (y + level - 1) / 4; ++gy) {
+                for (int gx = x / 4; gx <= (x + level - 1) / 4; ++gx) {
+                    const auto path = fmt::format("{}blocks/{}-{}-{}.bin", HdPackDir, z, gx, gy);
+                    if (!g_resources.fileExists(path))
+                        continue;
+                    const auto bytes = readHdFile(path, 1024 * 1024);
+                    std::string_view block(bytes);
+                    for (int i = 0; i < 16; ++i) {
+                        const auto length = take<uint32_t>(block);
+                        if (length > block.size() || length % sizeof(Command))
+                            return {};
+                        auto commands = block.substr(0, length);
+                        block.remove_prefix(length);
+                        const int cx = gx * 4 + i % 4, cy = gy * 4 + i / 4;
+                        if (cx < x || cy < y || cx >= x + level || cy >= y + level)
+                            continue;
+                        while (!commands.empty())
+                            draw(take<Command>(commands), cx, cy);
+                    }
+                }
+            }
+            return { result, animated };
+        } catch (const std::exception& e) {
+            g_logger.warning("Unable to render Global860 minimap chunk: {}", e.what());
+            return {};
+        }
+    }
+};
+
+using OtmmTiles = std::array<MinimapTile, MMBLOCK_SIZE * MMBLOCK_SIZE>;
+
+static bool decodeOtmmBlock(OtmmTiles& tiles, const uint8_t* data, const uint16_t length)
+{
+    unsigned long size = sizeof(tiles);
+    return uncompress(reinterpret_cast<uint8_t*>(tiles.data()), &size, data, length) == Z_OK && size == sizeof(tiles);
+}
+
+static TexturePtr renderClassicBlock(const MinimapTile* personal, const std::vector<uint8_t>* background)
+{
+    OtmmTiles base;
+    const bool hasBase = background && decodeOtmmBlock(base, background->data(), static_cast<uint16_t>(background->size()));
     auto image = std::make_shared<Image>(Size(MMBLOCK_SIZE, MMBLOCK_SIZE));
 
     bool shouldDraw = false;
     for (uint_fast8_t x = 0; x < MMBLOCK_SIZE; ++x) {
         for (uint_fast8_t y = 0; y < MMBLOCK_SIZE; ++y) {
-            const uint8_t c = getTile(x, y).color;
+            const auto i = y * MMBLOCK_SIZE + x;
+            uint8_t c = personal ? personal[i].color : UINT8_MAX;
+            if (c == UINT8_MAX && hasBase)
+                c = base[i].color;
 
             Color col = Color::black;
             if (c != UINT8_MAX) {
@@ -370,11 +498,14 @@ void MinimapBlock::update()
         }
     }
 
-    if (shouldDraw)
-        m_texture = std::make_shared<Texture>(image, true, false);
-    else
-        m_texture.reset();
+    return shouldDraw ? std::make_shared<Texture>(image, true, false) : nullptr;
+}
 
+void MinimapBlock::update(const std::vector<uint8_t>* background)
+{
+    if (!m_mustUpdate)
+        return;
+    m_texture = renderClassicBlock(m_tiles.data(), background);
     m_mustUpdate = false;
 }
 
@@ -463,6 +594,7 @@ TexturePtr Minimap::getFogTexture(const Position& pos)
 
 void Minimap::init() {
     m_tileBlocks.resize(g_gameConfig.getMapMaxZ() + 1);
+    m_baseBlocks.resize(m_tileBlocks.size());
 }
 
 void Minimap::terminate()
@@ -476,36 +608,33 @@ void Minimap::terminate()
 
 bool Minimap::mountDownloadedPack(bool animations)
 {
-    auto& mountedPath = m_mountedPackPaths[animations];
-    if (!mountedPath.empty())
+    auto& mounted = m_mountedPackPaths[animations];
+    if (!mounted.empty())
         return true;
     if (g_resources.getWriteDir().empty())
-        return false;
-    if (animations && !hasStaticPackForAnimationDownload())
         return false;
 
     std::error_code error;
     const auto& pack = HdPacks[animations];
     auto path = archivePath(animations);
     if (std::filesystem::file_size(path, error) != pack.size) {
-        auto legacyDir = path.parent_path().parent_path();
         if (animations)
-            legacyDir /= "animation";
-        const auto legacyPath = legacyDir / pack.filename;
-        if (std::filesystem::file_size(legacyPath, error) != pack.size)
             return false;
-
-        std::filesystem::create_directories(path.parent_path(), error);
-        if (!error)
-            std::filesystem::rename(legacyPath, path, error);
-        if (error)
-            path = legacyPath;
+        path = path.parent_path() / "global860-compact-v2.zip";
+        if (std::filesystem::file_size(path, error) != 97588901)
+            return false;
     }
     const auto utf8Path = path.generic_u8string();
     const std::string mountPath(utf8Path.begin(), utf8Path.end());
-    if (!PHYSFS_mount(mountPath.c_str(), pack.mountPoint, 0))
+    if (!PHYSFS_mount(mountPath.c_str(), HdPackDir, 0))
         return false;
-    mountedPath = mountPath;
+    if (animations ? !g_resources.fileExists("/data/minimap_hd/phases.bin")
+                   : !g_resources.fileExists("/data/minimap_hd/global860.txt") ||
+                     !g_resources.fileExists("/data/minimap_hd/sequences.bin")) {
+        PHYSFS_unmount(mountPath.c_str());
+        return false;
+    }
+    mounted = mountPath;
     m_reloadHdIndex = true;
     return true;
 }
@@ -519,64 +648,42 @@ std::string Minimap::uninstallPack(bool animations)
 {
     if (m_packDownload.valid())
         return "Wait for the current download to finish.";
+    if (!canUninstallPack(animations))
+        return "No removable map pack was found in the client data folder.";
 
-    auto& mountedPath = m_mountedPackPaths[animations];
-    if (mountedPath.empty()) {
+    auto& mounted = m_mountedPackPaths[animations];
+    hdDecodePool().wait();
+    std::error_code error;
+    if (mounted.empty()) {
         const auto path = manualPackPath(animations);
-        if (path.empty())
-            return "No removable map pack was found in the client data folder.";
-
         const auto dataDir = animations ? path.parent_path().parent_path() : path.parent_path();
         const std::string backupName = animations ? "minimap_hd-animation-backup" : "minimap_hd-backup";
         auto backup = dataDir / backupName;
-        std::error_code error;
         for (unsigned suffix = 1; std::filesystem::exists(backup, error); ++suffix)
             backup = dataDir / (backupName + "-" + std::to_string(suffix));
         if (error)
             return "Unable to assign a backup folder for the map pack.";
-
-        hdDecodePool().wait();
-        auto& animationMount = m_mountedPackPaths[true];
-        const bool unmountAnimations = !animations && !animationMount.empty();
-        if (unmountAnimations && !PHYSFS_unmount(animationMount.c_str()))
-            return "The map animations are in use. Try again in a moment.";
-
         std::filesystem::rename(path, backup, error);
-        if (unmountAnimations)
-            animationMount.clear();
-        if (error) {
-            if (unmountAnimations)
-                mountDownloadedPack(true);
+        if (error)
             return "Unable to move the map pack to its backup folder.";
+    } else {
+        if (!PHYSFS_unmount(mounted.c_str()))
+            return "The map pack is in use. Try again in a moment.";
+        std::filesystem::remove(std::filesystem::u8path(mounted), error);
+        mounted.clear();
+        if (error) {
+            mountDownloadedPack(animations);
+            return "Unable to delete the map pack from disk.";
         }
-
-        m_reloadHdIndex = true;
-        if (m_downloadingAnimations == animations || !animations)
-            m_packDownloadError.clear();
-        return {};
     }
-
-    const auto path = std::filesystem::u8path(mountedPath);
-    if (!PHYSFS_unmount(mountedPath.c_str()))
-        return "The map pack is in use. Try again in a moment.";
-
-    mountedPath.clear();
     m_reloadHdIndex = true;
-    std::error_code error;
-    std::filesystem::remove(path, error);
-    if (error) {
-        mountDownloadedPack(animations);
-        return "Unable to delete the map pack from disk.";
-    }
-
-    if (m_downloadingAnimations == animations)
-        m_packDownloadError.clear();
+    m_packDownloadError.clear();
     return {};
 }
 
-int Minimap::getPackDownloadSizeMb(bool animations) const
+int Minimap::getPackDownloadSizeKb(bool animations) const
 {
-    return static_cast<int>((HdPacks[animations].size + 500000) / 1000000);
+    return static_cast<int>((HdPacks[animations].size + 500) / 1000);
 }
 
 std::string Minimap::getPackDownloadStatus(bool animations)
@@ -585,7 +692,7 @@ std::string Minimap::getPackDownloadStatus(bool animations)
         m_packChecked[animations] = true;
         mountDownloadedPack(animations);
     }
-    if (m_packDownload.valid() && m_downloadingAnimations == animations) {
+    if (animations == m_downloadingAnimations && m_packDownload.valid()) {
         if (m_packDownload.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
             return m_cancelPackDownload ? "canceling" : "downloading";
 
@@ -604,15 +711,13 @@ bool Minimap::startPackDownload(bool animations)
         return false;
     m_downloadingAnimations = animations;
 #ifdef WIN32
-    if (animations) {
-        if (getPackDownloadStatus(false) != "installed") {
-            m_packDownloadError = "Install the static HD map before downloading its animations.";
-            return false;
-        }
-        if (!hasStaticPackForAnimationDownload()) {
-            m_packDownloadError = "This animation download requires HD Minimap v1.";
-            return false;
-        }
+    if (animations && getPackDownloadStatus(false) != "installed") {
+        m_packDownloadError = "Install the Global860 HD map first.";
+        return false;
+    }
+    if (animations && m_mountedPackPaths[false].empty()) {
+        m_packDownloadError = "These animations require the compact Global860 map.";
+        return false;
     }
     if (g_resources.getWriteDir().empty()) {
         m_packDownloadError = "The client data directory is unavailable.";
@@ -644,6 +749,8 @@ void Minimap::clean()
     SpinLock::Guard lock(m_lock);
     for (uint_fast8_t i = 0; i <= g_gameConfig.getMapMaxZ(); ++i)
         m_tileBlocks[i].clear();
+    for (auto& floor : m_baseBlocks)
+        floor.clear();
 }
 
 void Minimap::clearHdTerrain()
@@ -727,13 +834,15 @@ void Minimap::loadHdIndex()
 
     m_hdIndexChecked = true;
     m_hdSignatures = signatures;
+    m_compactMap.reset();
     m_hdIndex.clear();
     m_hdLevels.fill(false);
     m_hdAnimations.clear();
     m_hdAnimationIndexChecked = false;
     ++m_hdIndexRevision;
 
-    const std::string path = std::string(HdPackDir) + "index.txt";
+    const bool compact = g_resources.fileExists("/data/minimap_hd/global860.txt");
+    const std::string path = std::string(HdPackDir) + (compact ? "global860.txt" : "index.txt");
     if (!g_resources.fileExists(path))
         return;
 
@@ -744,7 +853,7 @@ void Minimap::loadHdIndex()
         uint32_t datSignature, sprSignature;
         size_t count;
         if (!(input >> magic >> version >> chunkSize >> pixelsPerTile >> datSignature >> sprSignature >> count) ||
-            magic != "ASTRAHD" || version != 1 || chunkSize != HdChunkSize || pixelsPerTile != 32 ||
+            magic != (compact ? "GLOBAL860" : "ASTRAHD") || version != 1 || chunkSize != HdChunkSize || pixelsPerTile != 32 ||
             count == 0 || count > MaxHdIndexEntries)
             throw std::runtime_error("invalid index header");
 
@@ -756,11 +865,12 @@ void Minimap::loadHdIndex()
         for (size_t i = 0; i < count; ++i) {
             int level, x, y, z;
             std::string name;
-            if (!(input >> level >> x >> y >> z >> name) || level < 1 || level > 1024 ||
+            if (!(input >> level >> x >> y >> z) || level < 1 || level > 1024 ||
                 (level & (level - 1)) || x < 0 || x >= 65536 || y < 0 || y >= 65536 ||
                 z < 0 || z > g_gameConfig.getMapMaxZ() ||
                 x % (HdChunkSize * level) || y % (HdChunkSize * level) ||
-                name != hdChunkName(level, x, y, z) || !index.insert(hdChunkKey(level, x, y, z)).second)
+                (!compact && (!(input >> name) || name != hdChunkName(level, x, y, z))) ||
+                !index.insert(hdChunkKey(level, x, y, z)).second)
                 throw std::runtime_error("invalid or duplicate chunk");
 
             levels[std::countr_zero(static_cast<unsigned>(level))] = true;
@@ -769,6 +879,11 @@ void Minimap::loadHdIndex()
         if (input >> extra)
             throw std::runtime_error("unexpected trailing index data");
 
+        if (compact) {
+            const auto phases = g_resources.fileExists("/data/minimap_hd/phases.bin")
+                ? readHdFile("/data/minimap_hd/phases.bin", 1024 * 1024) : std::string{};
+            m_compactMap = std::make_shared<CompactHdMap>(readHdFile("/data/minimap_hd/sequences.bin", 1024 * 1024), phases);
+        }
         m_hdIndex = std::move(index);
         m_hdLevels = levels;
     } catch (const std::exception& e) {
@@ -788,10 +903,7 @@ void Minimap::loadHdAnimationIndex()
     if (m_hdAnimationIndexChecked)
         return;
     m_hdAnimationIndexChecked = true;
-    m_hdAnimationDirectory = HdAnimationDir;
-    if (!g_resources.fileExists(m_hdAnimationDirectory + "index.txt"))
-        m_hdAnimationDirectory = DownloadedAnimationDir;
-    const auto path = m_hdAnimationDirectory + "index.txt";
+    const auto path = std::string(HdAnimationDir) + "index.txt";
     if (!g_resources.fileExists(path))
         return;
 
@@ -855,14 +967,15 @@ bool Minimap::drawHdAnimation(uint64_t key, const RectF& dest, uint64_t tick, Mi
             size.width() > maxTextureSize || size.height() > maxTextureSize)
             return false;
 
-        const auto path = m_hdAnimationDirectory + hdAnimationName(key & 0xffff, (key >> 16) & 0xffff, (key >> 32) & 0xff);
+        const auto path = HdAnimationDir + hdAnimationName(key & 0xffff, (key >> 16) & 0xffff, (key >> 32) & 0xff);
         cache.animations[key].decode = decoder.submit_task([path, size] {
             return decodeHdPng(path, size, 20 * 1024 * 1024);
         });
         return false;
     }
 
-    auto& [decode, texture] = it->second;
+    auto& decode = it->second.decode;
+    auto& texture = it->second.texture;
     if (decode.valid() && decode.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
         if (const auto image = decode.get()) {
             texture = std::make_shared<Texture>(image);
@@ -935,11 +1048,15 @@ Point MinimapProjection::screenTile(const Point& screen) const
                             std::floor((screen.y + 0.5f - m_origin.y) / m_scale));
 }
 
-std::vector<Rect> Minimap::drawHdPack(const Rect& screenRect, int floor, const MinimapProjection& projection,
-                                     float scale, bool zooming, bool animateItems, MinimapHdCache& cache)
+std::vector<Rect> Minimap::drawHdPack(const Rect& screenRect, const Position& center, const Color& color,
+                                     const PointF& offset, float scale, bool zooming, bool animateItems, MinimapHdCache& cache)
 {
+    const auto drawFallback = [&] {
+        draw(screenRect, center, scale, color, offset);
+        return std::vector<Rect>{};
+    };
     if (!g_things.isDatLoaded() || !g_sprites.isLoaded())
-        return {};
+        return drawFallback();
     if (m_reloadHdIndex.exchange(false))
         m_hdIndexChecked = false;
     loadHdIndex();
@@ -948,15 +1065,17 @@ std::vector<Rect> Minimap::drawHdPack(const Rect& screenRect, int floor, const M
         cache.revision = m_hdIndexRevision;
     }
     if (m_hdIndex.empty())
-        return {};
+        return drawFallback();
 
+    const int floor = center.z;
+    const MinimapProjection projection(screenRect, center, scale, offset);
     for (auto it = cache.decodes.begin(); it != cache.decodes.end();) {
         if (it->second.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
             ++it;
             continue;
         }
 
-        auto image = it->second.get();
+        auto [image, animated] = it->second.get();
         if (m_hdIndex.contains(it->first)) {
             if (cache.textures.size() == MaxHdTextures) {
                 cache.textures.erase(cache.order.front());
@@ -969,7 +1088,7 @@ std::vector<Rect> Minimap::drawHdPack(const Rect& screenRect, int floor, const M
                     texture->enableMipmaps(true);
             }
             cache.order.push_back(it->first);
-            cache.textures.emplace(it->first, MinimapHdCache::Chunk{ std::move(texture), std::prev(cache.order.end()) });
+            cache.textures.emplace(it->first, MinimapHdCache::Chunk{ std::move(texture), std::prev(cache.order.end()), animated });
         }
         it = cache.decodes.erase(it);
     }
@@ -1014,8 +1133,10 @@ std::vector<Rect> Minimap::drawHdPack(const Rect& screenRect, int floor, const M
             } else if (cache.decodes.size() < MaxHdDecodes && !cache.decodes.contains(chunk.key) &&
                        decoder.get_tasks_total() < MaxQueuedHdDecodes) {
                 const auto path = HdPackDir + hdChunkName(level, chunk.world.left(), chunk.world.top(), floor);
-                cache.decodes.emplace(chunk.key, decoder.submit_task([path] {
-                    return decodeHdPng(path, Size(HdChunkPixels, HdChunkPixels), 4 * 1024 * 1024);
+                cache.decodes.emplace(chunk.key, decoder.submit_task([path, map = m_compactMap, level, key = chunk.key] {
+                    if (map && level < 16)
+                        return map->render(key, 0);
+                    return std::pair{ decodeHdPng(path, Size(HdChunkPixels, HdChunkPixels), 4 * 1024 * 1024), false };
                 }));
             }
         }
@@ -1065,7 +1186,9 @@ std::vector<Rect> Minimap::drawHdPack(const Rect& screenRect, int floor, const M
             ready = chunks;
             readyLevel = level;
         }
-        if (overview.empty() && chunkPixels >= std::max(bounds.width(), bounds.height())) {
+        // Compact levels below 16 require compositing sprites. Use a prebuilt
+        // overview for the initial view so it cannot starve the detail jobs.
+        if (overview.empty() && (!m_compactMap || level >= 16) && chunkPixels >= std::max(bounds.width(), bounds.height())) {
             overviewLevel = level;
             overview = std::move(chunks);
         }
@@ -1074,7 +1197,7 @@ std::vector<Rect> Minimap::drawHdPack(const Rect& screenRect, int floor, const M
     }
     if (detail.empty() && held.empty()) {
         cache.animations.clear();
-        return {};
+        return drawFallback();
     }
 
     if (!overview.empty() && overviewLevel != detailLevel)
@@ -1087,7 +1210,7 @@ std::vector<Rect> Minimap::drawHdPack(const Rect& screenRect, int floor, const M
     const auto& displayed = keepHeld ? held : !ready.empty() ? ready : !overview.empty() ? overview : detail;
     const int displayedLevel = keepHeld ? cache.displayedLevel : readyLevel ? readyLevel : overviewLevel ? overviewLevel : detailLevel;
     const bool animate = animateItems && displayedLevel == 1;
-    if (animate)
+    if (animate && !m_compactMap)
         loadHdAnimationIndex();
     std::erase_if(cache.animations, [&](const auto& entry) {
         if (entry.second.decode.valid() &&
@@ -1096,13 +1219,34 @@ std::vector<Rect> Minimap::drawHdPack(const Rect& screenRect, int floor, const M
         return !animate || std::ranges::none_of(displayed, [&](const auto& chunk) { return chunk.key == entry.first; });
     });
     const auto animationTick = animate ? g_clock.millis() / std::max<int>(1, g_gameConfig.getItemTicksPerFrame()) : 0;
+    // The surface overview has transparent margins at the end of the exported sea.
+    if (m_compactMap && floor == 7 && displayedLevel >= 16 && (keepHeld || !ready.empty()))
+        g_drawPool.addFilledRect(screenRect, Color(38, 74, 160));
+    else
+        draw(screenRect, center, scale, color, offset);
     std::vector<Rect> coverage;
     for (const auto& chunk : displayed) {
         const auto it = cache.textures.find(chunk.key);
         if (it == cache.textures.end() || !it->second.texture)
             continue;
         cache.order.splice(cache.order.end(), cache.order, it->second.order);
-        if (!animate || !drawHdAnimation(chunk.key, chunk.screen, animationTick, cache))
+        if (animate && m_compactMap && it->second.animated) {
+            auto& frame = cache.animations[chunk.key];
+            if (frame.decode.valid() && frame.decode.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+                if (const auto image = frame.decode.get()) {
+                    frame.texture = std::make_shared<Texture>(image);
+                    frame.texture->enableMipmaps(true);
+                }
+            }
+            auto& decoder = hdDecodePool();
+            if (!zooming && !frame.decode.valid() && frame.tick != animationTick && decoder.get_tasks_total() < MaxQueuedHdDecodes) {
+                frame.tick = animationTick;
+                frame.decode = decoder.submit_task([map = m_compactMap, key = chunk.key, animationTick] {
+                    return map->render(key, animationTick).first;
+                });
+            }
+            drawMinimapTexture(chunk.screen, frame.texture ? frame.texture : it->second.texture, Color::white);
+        } else if (!animate || m_compactMap || !drawHdAnimation(chunk.key, chunk.screen, animationTick, cache))
             drawMinimapTexture(chunk.screen, it->second.texture, Color::white);
         coverage.push_back(chunk.world);
     }
@@ -1143,9 +1287,8 @@ void Minimap::drawHd(const Rect& screenRect, const Position& mapCenter, float sc
     if (clip.isEmpty())
         return;
     g_drawPool.setClipRect(clip);
-    draw(screenRect, mapCenter, scale, color, offset);
     const bool animateItems = animationsEnabled && scale >= HdAnimationScale;
-    const auto packedAreas = drawHdPack(screenRect, mapCenter.z, projection, scale, zooming, animateItems, cache);
+    const auto packedAreas = drawHdPack(screenRect, mapCenter, color, offset, scale, zooming, animateItems, cache);
 
     const int spriteSize = g_gameConfig.getSpriteSize();
     const auto view = Rect(projection.screenTile(screenRect.topLeft()),
@@ -1273,9 +1416,25 @@ void Minimap::draw(const Rect& screenRect, const Position& mapCenter, const floa
         const auto blockOff = getBlockOffset(projection.screenTile(clip.topLeft()));
         const auto lastBlock = getBlockOffset(projection.screenTile(clip.bottomRight()));
 
-        const auto drawBlock = [&](const Position& pos, MinimapBlock& block) {
-            block.update();
-            if (const auto& texture = block.getTexture()) {
+        SpinLock::Guard lock(m_lock);
+        const auto& blocks = m_tileBlocks[mapCenter.z];
+        auto& base = m_baseBlocks[mapCenter.z];
+        const auto drawBlock = [&](const Position& pos) {
+            const auto index = getBlockIndex(pos);
+            const auto bg = base.find(index);
+            TexturePtr texture;
+            if (const auto it = blocks.find(index); it != blocks.end()) {
+                it->second->update(bg == base.end() ? nullptr : &bg->second.data);
+                texture = it->second->getTexture();
+            } else if (bg != base.end()) {
+                auto& block = bg->second;
+                if (!block.decoded) {
+                    block.texture = renderClassicBlock(nullptr, &block.data);
+                    block.decoded = true;
+                }
+                texture = block.texture;
+            }
+            if (texture) {
                 const auto topLeft = projection.tileEdge(Point(pos.x, pos.y));
                 const auto bottomRight = projection.tileEdge(Point(pos.x + MMBLOCK_SIZE, pos.y + MMBLOCK_SIZE));
                 const Rect dest(topLeft, Size(bottomRight.x - topLeft.x, bottomRight.y - topLeft.y));
@@ -1286,22 +1445,21 @@ void Minimap::draw(const Rect& screenRect, const Position& mapCenter, const floa
         // Project each shared edge once, avoiding accumulated rounding gaps at fractional zoom.
         const auto columns = (lastBlock.x - blockOff.x) / MMBLOCK_SIZE + 1;
         const auto rows = (lastBlock.y - blockOff.y) / MMBLOCK_SIZE + 1;
-        SpinLock::Guard lock(m_lock);
-        const auto& blocks = m_tileBlocks[mapCenter.z];
-        if (static_cast<uint64_t>(columns) * rows > blocks.size()) {
-            for (const auto& [index, block] : blocks) {
+        if (static_cast<uint64_t>(columns) * rows > blocks.size() + base.size()) {
+            const auto drawVisible = [&](uint32_t index) {
                 const auto pos = getIndexPosition(index, mapCenter.z);
                 if (pos.x >= blockOff.x && pos.x <= lastBlock.x && pos.y >= blockOff.y && pos.y <= lastBlock.y)
-                    drawBlock(pos, *block);
-            }
+                    drawBlock(pos);
+            };
+            for (const auto& entry : blocks)
+                drawVisible(entry.first);
+            for (const auto& entry : base)
+                if (!blocks.contains(entry.first))
+                    drawVisible(entry.first);
         } else {
-            for (int y = std::max(0, blockOff.y); y <= std::min(65535, lastBlock.y); y += MMBLOCK_SIZE) {
-                for (int x = std::max(0, blockOff.x); x <= std::min(65535, lastBlock.x); x += MMBLOCK_SIZE) {
-                    const Position pos(x, y, mapCenter.z);
-                    if (const auto it = blocks.find(getBlockIndex(pos)); it != blocks.end())
-                        drawBlock(pos, *it->second);
-                }
-            }
+            for (int y = std::max(0, blockOff.y); y <= std::min(65535, lastBlock.y); y += MMBLOCK_SIZE)
+                for (int x = std::max(0, blockOff.x); x <= std::min(65535, lastBlock.x); x += MMBLOCK_SIZE)
+                    drawBlock(Position(x, y, mapCenter.z));
         }
     }
 
@@ -1541,6 +1699,16 @@ void Minimap::saveImage(const std::string&, const Rect&)
 
 bool Minimap::loadOtmm(const std::string& fileName)
 {
+    return loadOtmmFile(fileName, false);
+}
+
+bool Minimap::loadBaseOtmm(const std::string& fileName)
+{
+    return loadOtmmFile(fileName, true);
+}
+
+bool Minimap::loadOtmmFile(const std::string& fileName, const bool base)
+{
     try {
         const FileStreamPtr fin = g_resources.openFile(fileName);
         if (!fin)
@@ -1570,7 +1738,8 @@ bool Minimap::loadOtmm(const std::string& fileName)
 
         constexpr uint32_t blockSize = MMBLOCK_SIZE * MMBLOCK_SIZE * sizeof(MinimapTile);
         std::vector<uint8_t> compressBuffer(compressBound(blockSize));
-        std::array<MinimapTile, MMBLOCK_SIZE * MMBLOCK_SIZE> saved;
+        OtmmTiles saved;
+        decltype(m_baseBlocks) background(base ? m_tileBlocks.size() : 0);
 
         while (true) {
             Position pos;
@@ -1586,10 +1755,12 @@ bool Minimap::loadOtmm(const std::string& fileName)
             if (len == 0 || len > compressBuffer.size() || fin->read(compressBuffer.data(), 1, len) != len)
                 throw Exception("invalid OTMM block length");
 
-            unsigned long destLen = blockSize;
-            const int ret = uncompress(reinterpret_cast<uint8_t*>(saved.data()), &destLen, compressBuffer.data(), len);
-
-            if (ret != Z_OK || destLen != blockSize)
+            // The bundled map supplies colors only, never exploration or pathfinding data.
+            if (base) {
+                background[pos.z][getBlockIndex(pos)].data.assign(compressBuffer.begin(), compressBuffer.begin() + len);
+                continue;
+            }
+            if (!decodeOtmmBlock(saved, compressBuffer.data(), len))
                 throw Exception("invalid OTMM block data");
 
             MinimapBlock& block = getBlock(pos);
@@ -1610,6 +1781,13 @@ bool Minimap::loadOtmm(const std::string& fileName)
         }
 
         fin->close();
+        if (base) {
+            SpinLock::Guard lock(m_lock);
+            m_baseBlocks.swap(background);
+            for (const auto& floor : m_tileBlocks)
+                for (const auto& entry : floor)
+                    entry.second->mustUpdate();
+        }
         return true;
     } catch (const stdext::exception& e) {
         g_logger.error("failed to load OTMM minimap: {}", e.what());

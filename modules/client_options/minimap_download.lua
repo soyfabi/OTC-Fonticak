@@ -3,6 +3,14 @@ local refreshEvent
 local activeRow
 local uninstallBox
 
+local function downloadSize(animations)
+    if not g_minimap.getPackDownloadSizeKb then
+        return tr('%d MB', g_minimap.getPackDownloadSizeMb(animations))
+    end
+    local kb = g_minimap.getPackDownloadSizeKb(animations)
+    return kb < 1000 and tr('%d KB', kb) or string.format('%.1f MB', kb / 1000)
+end
+
 local function refreshMapPreferences()
     local minimap = modules.game_minimap
     local cyclopedia = modules.game_cyclopedia
@@ -29,6 +37,7 @@ local function refresh()
         local active = status == 'downloading' or status == 'canceling'
         row.button:setText(active and tr('Cancel Download') or row.title)
         row.button:setEnabled(status ~= 'installed' and status ~= 'canceling'
+            and (not row.animations or rows[1].status == 'installed')
             and (not downloading or active))
         local removable = status == 'installed' and g_minimap.canUninstallPack
             and g_minimap.canUninstallPack(row.animations)
@@ -41,7 +50,8 @@ local function refresh()
         elseif status == 'installed' then
             row.label:setText(tr('Installed'))
         else
-            row.label:setText(tr('%d MB', g_minimap.getPackDownloadSizeMb(row.animations)))
+            local size = downloadSize(row.animations)
+            row.label:setText(row.animations and tr('Optional') .. ' - ' .. size or size)
         end
     end
 
@@ -73,12 +83,13 @@ function initMinimapAnimationDownload(panel)
         return
     end
     rows = {
-        { animations = false, title = tr('Download Map HD'), button = panel.downloadHdMap,
+        { animations = false, button = panel.downloadHdMap,
             label = panel.hdDownloadStatus, uninstall = panel.uninstallHdMap },
-        { animations = true, title = tr('Download Animation Map'), button = panel.downloadAnimationMap,
+        { animations = true, button = panel.downloadAnimationMap,
             label = panel.animationDownloadStatus, uninstall = panel.uninstallAnimationMap }
     }
     for _, row in ipairs(rows) do
+        row.title = row.button:getText()
         row.button:show()
         row.label:show()
     end
@@ -98,7 +109,8 @@ function isMinimapHdMapInstalled()
     if rows then
         return rows[1].status == 'installed'
     end
-    return g_resources.fileExists('/data/minimap_hd/index.txt')
+    return g_resources.fileExists('/data/minimap_hd/global860.txt')
+        or g_resources.fileExists('/data/minimap_hd/index.txt')
 end
 
 function toggleMinimapPackDownload(animations)

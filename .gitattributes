@@ -2,5 +2,6 @@
 *.lua eol=lf 
 *.txt eol=lf 
 *.ot* eol=lf 
+*.otmm binary !eol
 *.cpp eol=lf 
 *.h   eol=lf 

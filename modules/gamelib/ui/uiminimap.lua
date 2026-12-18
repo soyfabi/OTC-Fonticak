@@ -741,7 +741,9 @@ function UIMinimap:startSmoothZoom(targetScale, fromHover)
         end
 
         local now = g_clock.millis()
-        local remaining = math.exp(-(now - lastUpdate) / responseTime)
+        -- A delayed frame should not skip the rest of the zoom transition.
+        local elapsed = math.min(now - lastUpdate, frameInterval * 2)
+        local remaining = math.exp(-elapsed / responseTime)
         lastUpdate = now
         local currentScale = self:getScale()
         local targetScale = self._smoothZoomTargetScale
