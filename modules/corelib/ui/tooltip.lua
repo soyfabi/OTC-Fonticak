@@ -721,6 +721,39 @@ function g_tooltip.terminate()
     g_tooltip = nil
 end
 
+local function setPlainTooltipText(text)
+    toolTipLabel:setText(text)
+    toolTipLabel:resizeToText()
+    toolTipLabel:resize(toolTipLabel:getWidth() + 8, toolTipLabel:getHeight() + 4)
+end
+
+-- Refresh live values without replaying the transition between widgets.
+function UIWidget:updateTooltipText(text)
+    self:setTooltip(text)
+    if currentHoveredWidget == self and toolTipLabel and toolTipLabel:isVisible() then
+        cancelPendingTransition()
+        g_effects.cancelFade(toolTipLabel)
+        toolTipLabel:setOpacity(1)
+        setPlainTooltipText(text)
+        moveToolTip(true)
+    end
+end
+
+local function showPlainTooltip(text)
+    toolTipLabel:setFont('Verdana Bold-11px')
+    toolTipLabel:setColor('#3f3f3f')
+    toolTipLabel:setBackgroundColor('#c0c0c0')
+    toolTipLabel:setBorderColor('#000000')
+    toolTipLabel:setBorderWidth(1)
+    setPlainTooltipText(text)
+    toolTipLabel:show()
+    toolTipLabel:raise()
+    toolTipLabel:enable()
+    toolTipLabel:setOpacity(0)
+    moveToolTip(true)
+    g_effects.fadeIn(toolTipLabel, 70)
+end
+
 function g_tooltip.display(text, fontName)
     if not text then
         return
@@ -788,37 +821,11 @@ function g_tooltip.display(text, fontName)
             end
             pendingTransitionText = nil
 
-            toolTipLabel:setFont('Verdana Bold-11px')
-            toolTipLabel:setColor('#3f3f3f')
-            toolTipLabel:setBackgroundColor('#c0c0c0')
-            toolTipLabel:setBorderColor('#000000')
-            toolTipLabel:setBorderWidth(1)
-            toolTipLabel:setText(text)
-            toolTipLabel:resizeToText()
-            toolTipLabel:resize(toolTipLabel:getWidth() + 8, toolTipLabel:getHeight() + 4)
-            toolTipLabel:show()
-            toolTipLabel:raise()
-            toolTipLabel:enable()
-            toolTipLabel:setOpacity(0)
-            moveToolTip(true)
-            g_effects.fadeIn(toolTipLabel, 70)
+            showPlainTooltip(text)
         end, fadeOutTime)
     else
         g_effects.cancelFade(toolTipLabel)
-        toolTipLabel:setFont('Verdana Bold-11px')
-        toolTipLabel:setColor('#3f3f3f')
-        toolTipLabel:setBackgroundColor('#c0c0c0')
-        toolTipLabel:setBorderColor('#000000')
-        toolTipLabel:setBorderWidth(1)
-        toolTipLabel:setText(text)
-        toolTipLabel:resizeToText()
-        toolTipLabel:resize(toolTipLabel:getWidth() + 8, toolTipLabel:getHeight() + 4)
-        toolTipLabel:show()
-        toolTipLabel:raise()
-        toolTipLabel:enable()
-        toolTipLabel:setOpacity(0)
-        moveToolTip(true)
-        g_effects.fadeIn(toolTipLabel, 70)
+        showPlainTooltip(text)
         startTrackingMouseMove()
     end
 end

@@ -1,5 +1,98 @@
 &var-cip-font-new: Verdana Bold-11px
 
+LocationItem < UIItem
+  virtual: true
+  always-show-count: false
+  phantom: true
+  draggable: false
+  focusable: false
+
+LocationSymbol < UIWidget
+  size: 36 38
+  phantom: true
+  focusable: false
+  clipping: true
+
+  UICreature
+    id: portrait
+    anchors.centerIn: parent
+    margin-right: 4
+    margin-bottom: 4
+    creature-center: true
+    animate: false
+    phantom: true
+    focusable: false
+    visible: false
+
+  LocationItem
+    id: object
+    size: 26 26
+    anchors.centerIn: parent
+    visible: false
+
+  LocationItem
+    id: service
+    size: 19 19
+    anchors.right: parent.right
+    anchors.bottom: parent.bottom
+    visible: false
+
+CyclopediaLocationPin < MinimapFlag
+  size: 43 43
+
+  MinimapPulseHalo
+    anchors.fill: parent
+    image-color: #ffdc48
+
+  LocationSymbol
+    id: symbol
+    anchors.centerIn: parent
+
+CyclopediaLocationText < Label
+  anchors.left: parent.left
+  anchors.right: parent.right
+  margin-left: 40
+  margin-right: 3
+  height: 13
+  font: Verdana-9px-antialiased
+  text-auto-resize: false
+  text-align: left
+  phantom: true
+
+CyclopediaLocationRow < UIButton
+  height: 46
+  margin-bottom: 1
+  image-source: /images/ui/2pixel-up-frame-borderimage
+  image-border: 2
+  border-width: 1
+  border-color: #00000000
+  $hover:
+    border-color: #aaaaaa
+  $on:
+    border-color: #e5bc54
+
+  LocationSymbol
+    id: symbol
+    anchors.verticalCenter: parent.verticalCenter
+    anchors.left: parent.left
+    margin-left: 3
+
+  CyclopediaLocationText
+    id: title
+    anchors.top: parent.top
+    margin-top: 4
+    color: #ffe599
+
+  CyclopediaLocationText
+    id: details
+    anchors.top: title.bottom
+    color: #eeeeee
+
+  CyclopediaLocationText
+    id: position
+    anchors.top: details.bottom
+    color: #bcbcbc
+
 CyclopediaMapAreaLabel < Label
   font: Verdana Bold-11px-outline
   color: #8f8f8f
@@ -68,7 +161,7 @@ UIWidget
             anchors.left: parent.left
             margin-top: 17
             margin-left: 7
-            !text: tr('Filter Marks')
+            !text: tr('Map Search')
             font: $var-cip-font-new
             color: #c0c0c0
             text-align: center
@@ -78,8 +171,8 @@ UIWidget
             size: 132 19
             anchors.top: filterMarksLabel.bottom
             anchors.left: filterMarksLabel.left
-            !placeholder: tr('Search Mark')
-            !tooltip: tr('Search by mark name, map text or description')
+            !placeholder: tr('Marks or locations')
+            !tooltip: tr('Search marks, NPCs, cities and services. Try "bank Thais" or "depot".')
             @onTextChange: modules.game_cyclopedia.Cyclopedia.searchMapMarks(self:getText())
 
           CheckBox
@@ -113,6 +206,27 @@ UIWidget
             color: #a8a8a8
             visible: false
             phantom: true
+
+          UIWidget
+            id: locationList
+            anchors.fill: MarkListFrame
+            visible: false
+
+            VerticalScrollBar
+              id: scroll
+              anchors.top: parent.top
+              anchors.bottom: parent.bottom
+              anchors.right: parent.right
+              step: 1
+
+            Panel
+              id: rows
+              anchors.top: parent.top
+              anchors.bottom: parent.bottom
+              anchors.left: parent.left
+              anchors.right: scroll.left
+              margin-right: 2
+              layout: verticalBox
 
           UIWidget
             id: MarkListFrame

@@ -83,6 +83,12 @@ return {
     disableMinimapHoverZoom = { value = false, action = refreshMinimapPreferences },
     disableMinimapSmoothZoom = { value = false, action = refreshMinimapPreferences },
     disableFlyToMark = { value = false, action = syncMinimapFlyToMark },
+    disableDeathMarker = { value = false, action = function()
+        local minimap = modules.game_minimap
+        if minimap and minimap.refreshDeathMarkers then
+            minimap.refreshDeathMarkers()
+        end
+    end },
     showMarksInGame = { value = true, action = function(enabled)
         local minimap = modules.game_minimap
         if minimap and minimap.refreshWorldMarks then

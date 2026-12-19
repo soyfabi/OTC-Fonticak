@@ -1,5 +1,6 @@
 -- chunkname: @/game_cyclopedia/tab/map/map.lua
 
+local Locations = dofile('/game_cyclopedia/tab/map/locations.lua')
 local UI
 local virtualFloor = 7
 local refreshVirtualFloors
@@ -219,6 +220,8 @@ local function updateMarkSearchLayout(panel)
 	local showHint = showResults and hint:getText() ~= ''
 	results:setVisible(showResults)
 	hint:setVisible(showHint)
+	panel.locationList:setVisible(displayPanelExpanded and #markSearchResults > 0)
+	panel.MarkListFrame:setVisible(displayPanelExpanded and #markSearchResults == 0)
 
 	local extraHeight = 0
 	if showResults then
@@ -244,7 +247,6 @@ local function applyDisplayPanelState()
 		"filterMarksLabel",
 		"markSearch",
 		"flyToMark",
-		"MarkListFrame",
 		"viewsLabel",
 		"ViewBase"
 	}, displayPanelExpanded)
@@ -1931,8 +1933,8 @@ local function refreshMarkSearchResults(minimap)
 	if query ~= '' then
 		markSearchOrigin = markSearchOrigin or minimap:getCameraPosition()
 		local origin = markSearchOrigin
-		for _, flag in ipairs(minimap.flags) do
-			local match = minimap:getMarkMatchRank(flag)
+		local function addMatch(flag, rank)
+			local match = rank or minimap:getMarkMatchRank(flag)
 			if match ~= nil then
 				table.insert(markSearchResults, {
 					flag = flag,
@@ -1942,6 +1944,13 @@ local function refreshMarkSearchResults(minimap)
 				})
 			end
 		end
+		if minimap.deathMark then
+			addMatch(minimap.deathMark)
+		end
+		for _, flag in ipairs(minimap.flags) do
+			addMatch(flag)
+		end
+		Locations.search(query, addMatch)
 		table.sort(markSearchResults, function(a, b)
 			if a.match ~= b.match then return a.match < b.match end
 			if a.floor ~= b.floor then return a.floor < b.floor end
@@ -1957,21 +1966,25 @@ local function refreshMarkSearchResults(minimap)
 	end
 	if currentSearchMark and not markSearchIndices[currentSearchMark] then
 		currentSearchMark = nil
+		Locations.select(minimap, nil)
 	end
+	Locations.update(display.locationList, markSearchResults, currentSearchMark, markSearchIndices[currentSearchMark])
 	display.markSearchResults:setText(query ~= ''
-		and string.format('%s (%d)', display.markSearch:getText():trim(), #markSearchResults) or '')
-	display.markSearchHint:setText(#markSearchResults > 0 and tr('Press Enter: next mark') or '')
+		and string.format('%s (%d)', tr('Results'), #markSearchResults) or '')
+	display.markSearchHint:setText(#markSearchResults > 0 and tr('Enter: next result') or '')
 	updateMarkSearchLayout(display)
 end
 
 local function flyToSearchMatch(minimap, mark)
 	local camera = minimap:getCameraPosition()
-	if not camera or not mark or mark:isDestroyed() then
+	if not camera or not mark or (not mark.kind and mark:isDestroyed()) then
 		return
 	end
 
 	local target = mark.pos
 	currentSearchMark = mark
+	Locations.select(minimap, mark)
+	Locations.update(getDisplayBase().locationList, markSearchResults, mark, markSearchIndices[mark])
 	if not freeView then
 		Cyclopedia.toggleFreeView()
 	end
@@ -1985,7 +1998,7 @@ local function flyToSearchMatch(minimap, mark)
 
 	local function animate()
 		markFlightEvent = nil
-		if minimap:isDestroyed() or not minimap:isVisible() or mark:isDestroyed() then
+		if minimap:isDestroyed() or not minimap:isVisible() or currentSearchMark ~= mark then
 			markFlightInProgress = false
 			return
 		end
@@ -2061,6 +2074,7 @@ function Cyclopedia.searchMapMarks(text)
 		if minimap.markSearch ~= previousQuery then
 			markSearchOrigin = minimap:getCameraPosition()
 			currentSearchMark = nil
+			Locations.select(minimap, nil)
 		end
 		refreshMarkSearchResults(minimap)
 		if minimap.markSearch ~= previousQuery then
@@ -2240,6 +2254,10 @@ function initMap(contentContainer)
 	Cyclopedia.syncFlyToMarkOption(options and options.getOption('disableFlyToMark'))
 	local display = getDisplayBase()
 	if display then
+		Locations.setup(display.locationList, setElidedAreaPanelText, function(mark)
+			stopMarkFlight()
+			flyToSearchMatch(getCyclopediaMinimap(), mark)
+		end)
 		g_keyboard.bindKeyDown('Enter', flyToNextSearchMark, display.markSearch)
 	end
 	local minimap = getCyclopediaMinimap()

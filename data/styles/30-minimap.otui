@@ -5,6 +5,34 @@ MinimapFlag < UIWidget
   focusable: false
   clipping: true
 
+MinimapPulseHalo < UIWidget
+  id: pulseHalo
+  phantom: true
+  focusable: false
+  image-smooth: true
+  image-source: /images/game/minimap/nearby-player-halo
+
+MinimapDeathMark < MinimapFlag
+  clipping: false
+  overflow: visible
+
+  MinimapPulseHalo
+    anchors.centerIn: parent
+    size: 25 25
+    opacity: 0
+
+  Label
+    id: floorDelta
+    anchors.left: parent.right
+    anchors.verticalCenter: parent.verticalCenter
+    margin-left: 3
+    font: Verdana Bold-11px-outline
+    color: #ffffaa
+    text-auto-resize: true
+    phantom: true
+    focusable: false
+    visible: false
+
 MinimapMarkText < Label
   font: Verdana Bold-11px-outline
   text-auto-resize: true
@@ -24,14 +52,9 @@ MinimapNearbyPlayerPin < UIWidget
   focusable: false
   size: 20 20
 
-  UIWidget
-    id: pulseHalo
+  MinimapPulseHalo
     anchors.fill: parent
-    phantom: true
-    focusable: false
     opacity: 0
-    image-smooth: true
-    image-source: /images/game/minimap/nearby-player-halo
 
   UIWidget
     size: 8 8

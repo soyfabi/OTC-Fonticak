@@ -146,6 +146,10 @@ function UIMinimap:onDestroy()
     })
     self:destroyFlagWindow()
     self:closeDeleteAllMarksBox()
+    if self.markerPulseEvent then
+        removeEvent(self.markerPulseEvent)
+        self.markerPulseEvent = nil
+    end
     self:clearPartyPins()
     self.flags = {}
     self.flagsByPosition = {}
@@ -157,13 +161,12 @@ function UIMinimap:onVisibilityChange()
         self:destroyFlagWindow()
         self:closeDeleteAllMarksBox()
     end
-    self:updateNearbyPlayerPulse()
+    self:updateMarkerPulse()
 end
 
 function UIMinimap:onCameraPositionChange(cameraPos, oldPosition)
     if not cameraPos or not oldPosition or cameraPos.z ~= oldPosition.z then
         self:refreshMarkVisibility()
-        self:updateDeathMarkVisibility()
     end
     self:updateCrossVisibility()
     self:updateAllPartyPinsVisibility()
@@ -171,32 +174,114 @@ end
 
 function UIMinimap:updateDeathMarkVisibility()
     local mark = self.deathMark
-    if mark then
-        local camera = self:getCameraPosition()
-        mark:setVisible(camera ~= nil and camera.z == mark.pos.z)
+    if not mark then
+        return
+    end
+    local camera = self:getCameraPosition()
+    if not camera or (self.markSearch ~= '' and not self:getMarkMatchRank(mark)) then
+        mark:hide()
+        return
+    end
+
+    -- Project onto the viewed floor without changing the actual death position.
+    local pos = mark.pos
+    local delta = camera.z - pos.z
+    self:centerInPosition(mark, { x = pos.x, y = pos.y, z = camera.z })
+    mark:setIconColor(delta == 0 and '#ffffff' or '#ffffff66')
+    mark.pulseHalo:setImageColor(delta == 0 and '#ff3030' or '#ff303066')
+    mark.floorDelta:setVisible(delta ~= 0)
+    if delta ~= 0 then
+        mark.floorDelta:setText(string.format('%+d', delta))
+    end
+    mark:show()
+end
+
+local function formatDeathTime(seconds)
+    seconds = math.max(0, seconds)
+    return string.format('%02d:%02d', math.floor(seconds / 60), seconds % 60)
+end
+
+local function updateDeathTooltip(mark)
+    local now = os.time()
+    local player = g_game.getLocalPlayer()
+    local origin = player and player:getPosition()
+    local pos = mark.pos
+    local distance = origin and origin.x ~= 65535 and origin.y ~= 65535
+        and string.format('%.0f sqm', Position.distance(origin, pos)) or '-'
+    mark:updateTooltipText(table.concat({
+        tr('Last Death'),
+        tr('Time elapsed') .. ': ' .. formatDeathTime(now - mark.death.diedAt),
+        tr('Marker expires') .. ': ' .. formatDeathTime(mark.death.expiresAt - now),
+        tr('Position') .. ': ' .. pos.x .. ', ' .. pos.y,
+        tr('Floor') .. ': ' .. pos.z,
+        tr('Distance') .. ': ' .. distance,
+        tr('Level') .. ': ' .. (mark.death.level or '-')
+    }, '\n'))
+end
+
+local function onDeathMarkHover(mark, hovered)
+    if mark.tooltipEvent then
+        removeEvent(mark.tooltipEvent)
+        mark.tooltipEvent = nil
+    end
+    if hovered then
+        updateDeathTooltip(mark)
+        mark.tooltipEvent = cycleEvent(function()
+            updateDeathTooltip(mark)
+        end, 1000)
     end
 end
 
-function UIMinimap:setDeathMark(pos, icon)
+local function onDeathMarkMouseRelease(mark, mousePos, button)
+    if button ~= MouseRightButton then
+        return false
+    end
+
+    local position = mark.pos
+    local menu = g_ui.createWidget('PopupMenu')
+    menu:setGameMenu(true)
+    menu:addOption(tr('Remove Death Marker'), function()
+        if not mark:isDestroyed() then
+            modules.game_minimap.removeDeathMark(position)
+        end
+    end)
+    menu:display(mousePos)
+    return true
+end
+
+function UIMinimap:setDeathMark(death, icon)
     local mark = self.deathMark
-    if not pos then
+    if not death then
         if mark then
             mark:destroy()
             self.deathMark = nil
+            self:updateMarkerPulse()
+            notifyMarksChanged(self)
         end
         return
     end
 
     if not mark then
-        mark = g_ui.createWidget('MinimapFlag', self)
+        mark = g_ui.createWidget('MinimapDeathMark', self)
         mark:setIcon(icon)
-        mark:setTooltip(tr('Last Death'))
+        mark.searchLabel = 'death'
+        mark.searchDescription = normalizeMarkSearch(tr('Last Death'))
+        mark.searchText = 'last death\n' .. mark.searchDescription
+        -- Keep the inherited tooltip handlers alongside the live countdown.
+        connect(mark, {
+            onHoverChange = onDeathMarkHover,
+            onDestroy = onDeathMarkHover
+        })
+        mark.onMouseRelease = onDeathMarkMouseRelease
         self.deathMark = mark
     end
 
-    mark.pos = pos
-    self:centerInPosition(mark, pos)
+    mark.death = death
+    mark.pos = death.position
+    updateDeathTooltip(mark)
     self:updateDeathMarkVisibility()
+    self:updateMarkerPulse()
+    notifyMarksChanged(self)
 end
 
 function UIMinimap:isCyclopediaMap()
@@ -379,11 +464,6 @@ function UIMinimap:updateCrossVisibility()
 end
 
 function UIMinimap:clearPartyPins()
-    if self.nearbyPlayerPulseEvent then
-        removeEvent(self.nearbyPlayerPulseEvent)
-        self.nearbyPlayerPulseEvent = nil
-    end
-
     if not self.partyPins then
         self.partyPins = {}
         return
@@ -399,7 +479,7 @@ function UIMinimap:clearPartyPins()
     self.partyPins = {}
 end
 
-function UIMinimap:updateNearbyPlayerPulse()
+function UIMinimap:updateMarkerPulse()
     local options = modules.client_options
     local animate = not options or not options.getOption('disableMinimapAnimations')
     local visible = g_game.isOnline() and not self:isDestroyed() and self:isVisible()
@@ -412,6 +492,15 @@ function UIMinimap:updateNearbyPlayerPulse()
     end
 
     local hasVisiblePins = false
+    local deathVisible = visible and self.deathMark and self.deathMark:isVisible()
+    local locationVisible = visible and self.locationPin and self.locationPin:isVisible()
+    if deathVisible or locationVisible then
+        hasVisiblePins = true
+        local phase = (g_clock.millis() % 2000) * math.pi / 1000
+        local opacity = 0.55 - 0.45 * math.cos(phase)
+        if deathVisible then self.deathMark.pulseHalo:setOpacity(animate and opacity or 0) end
+        if locationVisible then self.locationPin.pulseHalo:setOpacity(animate and opacity or 1) end
+    end
     if visible and self.partyPins then
         for _, pin in pairs(self.partyPins) do
             if pin.nearbyPlayer and pin:isVisible() then
@@ -430,15 +519,15 @@ function UIMinimap:updateNearbyPlayerPulse()
     end
 
     if animate and hasVisiblePins then
-        if not self.nearbyPlayerPulseEvent then
-            self.nearbyPlayerPulseEvent = scheduleEvent(function()
-                self.nearbyPlayerPulseEvent = nil
-                self:updateNearbyPlayerPulse()
+        if not self.markerPulseEvent then
+            self.markerPulseEvent = scheduleEvent(function()
+                self.markerPulseEvent = nil
+                self:updateMarkerPulse()
             end, 50)
         end
-    elseif self.nearbyPlayerPulseEvent then
-        removeEvent(self.nearbyPlayerPulseEvent)
-        self.nearbyPlayerPulseEvent = nil
+    elseif self.markerPulseEvent then
+        removeEvent(self.markerPulseEvent)
+        self.markerPulseEvent = nil
     end
 end
 
@@ -450,7 +539,7 @@ function UIMinimap:updateAllPartyPinsVisibility()
     for _, pin in pairs(self.partyPins) do
         updatePartyPinVisibility(self, pin)
     end
-    self:updateNearbyPlayerPulse()
+    self:updateMarkerPulse()
 end
 
 function UIMinimap:updatePartyPins(memberById)
@@ -666,7 +755,7 @@ function UIMinimap:applyMinimapPreferences()
         self:setShowFloorItems(not options.getOption('disableMinimapFloorItems'))
     end
     self:applyAutoWalkRoutePreferences()
-    self:updateNearbyPlayerPulse()
+    self:updateMarkerPulse()
     if (self.minimapHoverZoom or self.markHoverZoomHeld) and options.getOption('disableMinimapHoverZoom') then
         self:finishSmoothZoom(true)
     elseif options.getOption('disableMinimapSmoothZoom') then
@@ -1188,6 +1277,10 @@ function UIMinimap:refreshMarkVisibility()
         return
     end
     local cameraPos = self:getCameraPosition()
+    if self.locationPin then
+        self.locationPin:setVisible(cameraPos ~= nil and self.locationPin.pos.z == cameraPos.z)
+    end
+    self:updateDeathMarkVisibility()
     for _, flag in ipairs(self.flags) do
         self:updateMarkVisibility(flag, cameraPos)
     end
@@ -1198,6 +1291,7 @@ function UIMinimap:setMarkSearch(text)
     if self.markSearch ~= query then
         self.markSearch = query
         self:refreshMarkVisibility()
+        self:updateMarkerPulse()
     end
 end
 
