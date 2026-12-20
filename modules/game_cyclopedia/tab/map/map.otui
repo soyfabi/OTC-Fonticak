@@ -177,7 +177,7 @@ UIWidget
             anchors.top: filterMarksLabel.bottom
             anchors.left: filterMarksLabel.left
             !placeholder: tr('Marks or locations')
-            !tooltip: tr('Search marks, NPCs, cities and services. Try "bank Thais" or "depot".')
+            !tooltip: tr('Search marks and NPCs by name, city or service. Try "Naji" or "bank Thais".')
             @onTextChange: modules.game_cyclopedia.Cyclopedia.searchMapMarks(self:getText())
 
           CheckBox

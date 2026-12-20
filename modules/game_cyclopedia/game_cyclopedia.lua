@@ -1100,6 +1100,7 @@ local function onCyclopediaEnterGame()
 end
 
 function init()
+	Cyclopedia.initLocationsProtocol()
 	Cyclopedia.initHousesProtocol()
 	if initBosstiaryProtocol then
 		initBosstiaryProtocol()
@@ -1289,6 +1290,7 @@ function init()
 end
 
 function terminate()
+	Cyclopedia.terminateLocationsProtocol()
 	Cyclopedia.terminateHousesProtocol()
 	stopCyclopediaMoneyRefresh()
 	if terminateBosstiaryProtocol then
@@ -1413,6 +1415,7 @@ function onCyclopediaGameStart()
 end
 
 function onCyclopediaGameEnd()
+	Cyclopedia.resetLocations()
 	Cyclopedia.clearHousesUI()
 	stopCyclopediaMoneyRefresh()
 	disconnectCyclopediaMoneyListeners()

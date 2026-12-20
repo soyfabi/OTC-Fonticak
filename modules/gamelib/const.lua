@@ -377,7 +377,8 @@ ExtendedIds = {
     WheelSkills = 145,
     MonkData = 146,
     MonkHarmonyOpcode = 130,
-    WheelFocusMastery = 147
+    WheelFocusMastery = 147,
+    CyclopediaLocations = 148
 }
 
 PreviewState = {

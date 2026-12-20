@@ -1971,7 +1971,7 @@ local function refreshMarkSearchResults(minimap)
 	Locations.update(display.locationList, markSearchResults, currentSearchMark, markSearchIndices[currentSearchMark])
 	display.markSearchResults:setText(query ~= ''
 		and string.format('%s (%d)', tr('Results'), #markSearchResults) or '')
-	display.markSearchHint:setText(#markSearchResults > 0 and tr('Enter: next result') or '')
+	display.markSearchHint:setText(#markSearchResults > 0 and tr('Enter: next result') or Locations.status())
 	updateMarkSearchLayout(display)
 end
 
@@ -2044,6 +2044,24 @@ local function updateMarkFlight()
 			end
 		end
 	end, 300)
+end
+
+local function refreshLocationSearch(loaded)
+	local minimap = getCyclopediaMinimap()
+	if not minimap or minimap.markSearch == '' then return end
+	refreshMarkSearchResults(minimap)
+	if loaded and not currentSearchMark then updateMarkFlight() end
+end
+
+function Cyclopedia.initLocationsProtocol()
+	ProtocolGame.registerExtendedOpcode(ExtendedIds.CyclopediaLocations, Locations.receive)
+end
+
+Cyclopedia.resetLocations = Locations.reset
+
+function Cyclopedia.terminateLocationsProtocol()
+	ProtocolGame.unregisterExtendedOpcode(ExtendedIds.CyclopediaLocations)
+	Locations.reset()
 end
 
 function Cyclopedia.onFlyToMarkChange()
@@ -2302,7 +2320,7 @@ function initMap(contentContainer)
 
 	Cyclopedia.onUpdateCameraPosition()
 	refreshCyclopediaMapDownloadOverlay()
-
+	Locations.request(refreshLocationSearch)
 end
 
 function Cyclopedia.loadMap()

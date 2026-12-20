@@ -1,34 +1,91 @@
 local Locations = {}
-local catalog
+local catalog, pending
 local aliases = {
     Bank = 'banco banker',
-    Depot = 'dp deposito depósito locker',
-    Temple = 'templo city ciudad',
     Boat = 'barco puerto ship travel viaje',
     Travel = 'viaje transporte',
     Shop = 'tienda trade',
     Potions = 'shop tienda pociones potion'
 }
 
-local function loadCatalog()
+local function parseAppearance(text)
+    local item = tonumber(text)
+    if item then
+        if item >= 100 and item <= 65535 then return nil, item end
+        return
+    end
+    local fields = {}
+    for field in text:gmatch('[^,]+') do fields[#fields + 1] = tonumber(field) end
+    if #fields ~= 7 or fields[1] < 1 or fields[1] > 65535 or fields[7] > 65535 then return end
+    for i = 2, 6 do
+        if fields[i] > 255 then return end
+    end
+    return { type = fields[1], head = fields[2], body = fields[3], legs = fields[4],
+        feet = fields[5], addons = fields[6], mount = fields[7] }
+end
+
+local function parseCatalog(payload)
+    local map, data = payload:match('^([^\n]*)\n(.*)$')
+    if not map or #map > 100 then return end
     local entries = {}
-    local path = '/game_cyclopedia/tab/map/global860.txt'
-    if not g_resources.fileExists(path) then return entries end
-    local pattern = '([^|\r\n]+)|(%a+)|([^|]*)|(%d+)|(%d+)|(%d+)|([%d,]*)'
-    for name, kind, town, x, y, z, appearance in g_resources.readFileContents(path):gmatch(pattern) do
-        local npc = kind ~= 'Depot' and kind ~= 'Temple'
-        local terms = table.concat({name, kind, town, aliases[kind] or '', npc and 'npc' or ''}, ' ')
+    for line in data:gmatch('[^\r\n]+') do
+        if #line > 400 then return end
+        local name, kind, town, x, y, z, appearance =
+            line:match('^([^|]+)|(%a+)|([^|]*)|(%d+)|(%d+)|(%d+)|([%d,]*)$')
+        if not name then return end
+        x, y, z = tonumber(x), tonumber(y), tonumber(z)
+        if x >= 65535 or y >= 65535 or z > 15 then return end
+        local outfit, item = parseAppearance(appearance)
+        if not outfit and not item then return end
+        local terms = table.concat({name, kind, town, aliases[kind] or '', 'npc'}, ' ')
         entries[#entries + 1] = {
             name = name, kind = kind, town = town, key = name:lower(), terms = terms:lower(),
-            pos = { x = tonumber(x), y = tonumber(y), z = tonumber(z) }, appearance = appearance
+            pos = { x = x, y = y, z = z }, outfit = outfit, item = item
         }
     end
     return entries
 end
 
+function Locations.reset()
+    if pending then removeEvent(pending.timeout) end
+    pending, catalog = nil, nil
+end
+
+function Locations.status()
+    if not catalog then return pending and tr('Loading locations...') or tr('Local marks only') end
+    return ''
+end
+
+function Locations.request(onComplete)
+    local protocol = g_game.getProtocolGame()
+    if catalog or pending or not protocol or not g_game.getFeature(GameExtendedOpcode) then return end
+    pending = { protocol = protocol, parts = {}, onComplete = onComplete }
+    pending.timeout = scheduleEvent(function()
+        pending = nil
+        onComplete(false)
+    end, 10000)
+    protocol:sendExtendedOpcode(ExtendedIds.CyclopediaLocations, 'locations:1')
+end
+
+function Locations.receive(protocol, _, buffer)
+    if not pending or pending.protocol ~= protocol or #buffer > 8192 then return end
+    local index, total, part = buffer:match('^L1|(%d+)|(%d+)|(.+)$')
+    index, total = tonumber(index), tonumber(total)
+    if not total or total > 256 or index ~= #pending.parts + 1 or index > total
+        or (pending.total and pending.total ~= total) then return end
+    pending.total = total
+    pending.parts[index] = part
+    if index < total then return end
+    local entries = parseCatalog(table.concat(pending.parts))
+    if not entries then return end
+    local onComplete = pending.onComplete
+    Locations.reset()
+    catalog = entries
+    onComplete(true)
+end
+
 function Locations.search(query, add)
-    if g_game.getClientVersion() ~= 860 or #query < 2 then return end
-    catalog = catalog or loadCatalog()
+    if not catalog or #query < 2 then return end
     local words = {}
     for word in query:gmatch('%S+') do words[#words + 1] = word end
     for _, entry in ipairs(catalog) do
@@ -46,7 +103,7 @@ function Locations.search(query, add)
 end
 
 local serviceItems = {
-    Bank = 3031, Depot = 3497, Temple = 3077,
+    Bank = 3031,
     Boat = 2994, Shop = 21411, Potions = 266
 }
 
@@ -58,34 +115,24 @@ local function showItem(widget, id)
     widget:setDisplayCount(0)
 end
 
-local function prepareOutfit(mark)
-    local values = {}
-    for value in mark.appearance:gmatch('%d+') do values[#values + 1] = tonumber(value) end
-    mark.outfit = { type = values[1], head = values[2], body = values[3], legs = values[4],
-        feet = values[5], addons = values[6], mount = values[7] }
+local function portraitSize(mark)
     local thing = g_things.getThingType(mark.outfit.type, ThingCategoryCreature)
     local size = thing and thing:getRealSize() or 32
     -- UICreature draws into a two-tile frame. Keep the portrait within 28 px.
-    mark.drawSize = math.floor(28 * 64 / math.max(32, size))
+    return math.floor(28 * 64 / math.max(32, size))
 end
 
 local function showSymbol(symbol, mark, icon)
     if symbol.entry == mark then return end
     symbol.entry = mark.kind and mark or nil
     symbol:setIcon(icon or '')
-    local appearance = mark.appearance or ''
-    local item = tonumber(appearance)
+    local item = mark.item
     local service = serviceItems[mark.kind]
-    local npc = appearance ~= ''
-    local creature = npc and item == nil
-    symbol.portrait:setVisible(creature)
-    if creature then
-        if not mark.outfit then prepareOutfit(mark) end
+    symbol.portrait:setVisible(mark.outfit ~= nil)
+    if mark.outfit then
+        mark.drawSize = mark.drawSize or portraitSize(mark)
         symbol.portrait:setCreatureSize(mark.drawSize)
         symbol.portrait:setOutfit(mark.outfit)
-    end
-    if not npc then
-        item, service = service, nil
     end
     showItem(symbol.object, item)
     showItem(symbol.service, service)
@@ -95,7 +142,7 @@ local function describe(mark)
     if mark.kind then
         local detail = mark.kind
         if mark.town ~= '' then
-            detail = mark.kind == 'Depot' and mark.town or detail .. ' - ' .. mark.town
+            detail = detail .. ' - ' .. mark.town
         end
         return mark.name, detail
     end
