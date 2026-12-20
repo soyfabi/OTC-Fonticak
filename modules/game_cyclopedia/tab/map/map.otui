@@ -40,8 +40,13 @@ LocationSymbol < UIWidget
 CyclopediaLocationPin < MinimapFlag
   size: 43 43
 
-  MinimapPulseHalo
+  UIWidget
+    id: pulseHalo
     anchors.fill: parent
+    phantom: true
+    focusable: false
+    image-source: /images/game/minimap/nearby-player-halo
+    image-smooth: true
     image-color: #ffdc48
 
   LocationSymbol

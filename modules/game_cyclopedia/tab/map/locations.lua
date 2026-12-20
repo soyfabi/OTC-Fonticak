@@ -126,6 +126,7 @@ function Locations.select(minimap, mark)
     end
     if not pin then
         pin = g_ui.createWidget('CyclopediaLocationPin', minimap)
+        if not pin then return end
         minimap.locationPin = pin
     end
     displayMark(pin, mark)
