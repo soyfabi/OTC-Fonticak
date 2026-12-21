@@ -26,6 +26,7 @@
 
 #include <framework/graphics/bitmapfont.h>
 #include <framework/otml/declarations.h>
+#include <atomic>
 
  // @bindclass
 class GameConfig
@@ -73,6 +74,8 @@ public:
     bool isAnimateNameplateMana() const { return m_animateNameplateMana; }
     void setAnimateNameplateMana(const bool enable) { m_animateNameplateMana = enable; }
     int getUiBarAnimationSpeed() const { return m_uiBarAnimationSpeed; }
+    Color getNpcNameColor() const { return Color(m_npcNameColor.load(std::memory_order_relaxed)); }
+    void setNpcNameColor(const Color& color) { m_npcNameColor.store(color.rgba(), std::memory_order_relaxed); }
     void setUiBarAnimationSpeed(const int speed) { m_uiBarAnimationSpeed = speed < 1 ? 1 : speed; }
     bool isShowDeathAnimation() const { return m_showDeathAnimation; }
     void setShowDeathAnimation(const bool enable) { m_showDeathAnimation = enable; }
@@ -144,6 +147,7 @@ private:
     bool m_animateNameplateHealth{ true };
     bool m_animateNameplateMana{ true };
     int m_uiBarAnimationSpeed{ 100 };
+    std::atomic<uint32_t> m_npcNameColor{ Color(0, 188, 0).rgba() };
     bool m_showDeathAnimation{ true };
     uint16_t m_shieldBlinkTicks{ 500 };
     uint16_t m_volatileSquareDuration{ 1000 };

@@ -1,0 +1,96 @@
+NpcColorChannel < Panel
+  height: 22
+  anchors.left: parent.left
+  anchors.right: parent.right
+  anchors.top: prev.bottom
+  margin-top: 5
+  font: Verdana Bold-11px
+  text-align: left
+
+  OptionsLabel
+    id: amount
+    width: 30
+    text-align: right
+    anchors.right: parent.right
+    anchors.verticalCenter: parent.verticalCenter
+
+  HorizontalScrollBar
+    id: slider
+    anchors.left: parent.left
+    anchors.right: amount.left
+    anchors.verticalCenter: parent.verticalCenter
+    margin-left: 56
+    margin-right: 5
+    step: 1
+
+MainWindow
+  id: npcColorDialog
+  !text: tr('NPC Name Color')
+  size: 300 208
+
+  SmallReversedQtPanel
+    id: preview
+    text: Naji
+    font: Verdana Bold-11px-outline
+    text-align: center
+    anchors.left: parent.left
+    anchors.top: parent.top
+    height: 28
+    width: 113
+
+  UIWidget
+    id: swatch
+    size: 22 22
+    border: 1 #161616
+    anchors.verticalCenter: preview.verticalCenter
+    anchors.left: preview.right
+    margin-left: 10
+
+  TextEdit
+    id: hex
+    font: Verdana Bold-11px
+    text-align: center
+    anchors.left: swatch.right
+    anchors.right: parent.right
+    anchors.verticalCenter: preview.verticalCenter
+    margin-left: 6
+    height: 22
+    max-length: 7
+    !tooltip: tr('Hex color, e.g. #00BC00')
+
+  NpcColorChannel
+    id: red
+    !text: tr('Red')
+    color: #ff8585
+    margin-top: 12
+
+  NpcColorChannel
+    id: green
+    !text: tr('Green')
+    color: #82dc87
+
+  NpcColorChannel
+    id: blue
+    !text: tr('Blue')
+    color: #80baff
+
+  HorizontalSeparator
+    anchors.left: parent.left
+    anchors.right: parent.right
+    anchors.top: prev.bottom
+    margin-top: 7
+
+  OptionsQtButton
+    id: cancel
+    !text: tr('Cancel')
+    anchors.right: parent.right
+    anchors.bottom: parent.bottom
+    size: 80 20
+
+  OptionsQtButton
+    id: ok
+    !text: tr('Ok')
+    anchors.right: cancel.left
+    anchors.bottom: parent.bottom
+    margin-right: 5
+    size: 80 20

@@ -51,6 +51,10 @@ local function refreshNearbyMinimapPlayers(_value, options, _controller, panels)
     end
 end
 
+local function updateOtherHUD(_, options, _controller, panels)
+    modules.client_options.applyOtherHUD(options, panels)
+end
+
 local function applyMinimapLineColor(value, _options, _controller, panels)
     local combo = panels.minimapPanel and panels.minimapPanel:recursiveGetChildById('minimapLineColor')
     if combo then
@@ -688,53 +692,12 @@ return {
                     end
                 end
             end
-            if modules.client_options and modules.client_options.applyOtherHUD then
-                modules.client_options.applyOtherHUD(options, panels)
-            end
+            updateOtherHUD(value, options, controller, panels)
         end
     },
-    displayNames                      = {
-        value = true,
-        action = function(value, options, controller, panels, extraWidgets)
-            if modules.client_options and modules.client_options.applyOtherHUD then
-                modules.client_options.applyOtherHUD(options, panels)
-            else
-                panels.gameMapPanel:setDrawNames(value)
-            end
-
-            if g_gameConfig.isDrawingInformationByWidget() then
-                modules.game_creatureinformation.toggleInformation()
-            end
-        end
-    },
-    displayHealth                     = {
-        value = true,
-        action = function(value, options, controller, panels, extraWidgets)
-            if modules.client_options and modules.client_options.applyOtherHUD then
-                modules.client_options.applyOtherHUD(options, panels)
-            else
-                panels.gameMapPanel:setDrawHealthBars(value)
-            end
-
-            if g_gameConfig.isDrawingInformationByWidget() then
-                modules.game_creatureinformation.toggleInformation()
-            end
-        end
-    },
-    displayOtherMana                  = {
-        value = true,
-        action = function(value, options, controller, panels, extraWidgets)
-            if modules.client_options and modules.client_options.applyOtherHUD then
-                modules.client_options.applyOtherHUD(options, panels)
-            elseif panels.gameMapPanel.setDrawPartyManaBar then
-                panels.gameMapPanel:setDrawPartyManaBar(value)
-            end
-
-            if g_gameConfig.isDrawingInformationByWidget() then
-                modules.game_creatureinformation.toggleInformation()
-            end
-        end
-    },
+    displayNames                      = { value = true, action = updateOtherHUD },
+    displayHealth                     = { value = true, action = updateOtherHUD },
+    displayOtherMana                  = { value = true, action = updateOtherHUD },
     displayMana                       = {
         value = true,
         action = function(value, options, controller, panels, extraWidgets)

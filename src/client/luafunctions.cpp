@@ -469,6 +469,8 @@ void Client::registerLuaFunctions()
     g_lua.bindSingletonFunction("g_gameConfig", "setAnimateNameplateHealth", &GameConfig::setAnimateNameplateHealth, &g_gameConfig);
     g_lua.bindSingletonFunction("g_gameConfig", "setAnimateNameplateMana", &GameConfig::setAnimateNameplateMana, &g_gameConfig);
     g_lua.bindSingletonFunction("g_gameConfig", "setUiBarAnimationSpeed", &GameConfig::setUiBarAnimationSpeed, &g_gameConfig);
+    g_lua.bindSingletonFunction("g_gameConfig", "setNpcNameColor", &GameConfig::setNpcNameColor, &g_gameConfig);
+    g_lua.bindSingletonFunction("g_gameConfig", "getNpcNameColor", &GameConfig::getNpcNameColor, &g_gameConfig);
     g_lua.bindSingletonFunction("g_gameConfig", "setShowDeathAnimation", &GameConfig::setShowDeathAnimation, &g_gameConfig);
 
     g_lua.bindSingletonFunction("g_gameConfig", "getShieldBlinkTicks", &GameConfig::getShieldBlinkTicks, &g_gameConfig);

@@ -10,7 +10,21 @@ local devMode = false
 local debug = false
 
 local COVERED_COLOR = '#606060'
-local NPC_COLOR = '#66CCFF'
+local function npcNameColor(creature)
+    if creature:isCovered() then return COVERED_COLOR end
+    if g_gameConfig.getNpcNameColor then return g_gameConfig.getNpcNameColor() end
+    return modules.client_options.getOption('npcNameColor')
+end
+
+function refreshNpcNameColor()
+    if not g_game.getLocalPlayer() then return end
+    for _, creature in ipairs(modules.game_interface.getMapPanel():getSpectators()) do
+        if creature:isNpc() then
+            local info = creature:getWidgetInformation()
+            if info then info.name:setColor(npcNameColor(creature)) end
+        end
+    end
+end
 
 local function vitalAnimDuration(delta)
     local speed = modules.client_options and modules.client_options.getOption('uiBarAnimationSpeed') or 100
@@ -214,7 +228,7 @@ local function onHealthPercentChange(creature, healthPercent, oldHealthPercent)
         color = '#850C0F'
     end
 
-    widget.name:setColor(color)
+    widget.name:setColor(creature:isNpc() and npcNameColor(creature) or color)
     widget.lifeBar:setBackgroundColor(color)
     widget.lifeBar:setVisible(gameMapPanel:isDrawingHealthBars())
     local duration = setAnimatedPercent(widget.lifeBar, healthPercent, 'showAnimationHudHealthBar',
@@ -257,8 +271,8 @@ local function onChangeName(creature, name, oldName)
     local gameMapPanel = modules.game_interface.getMapPanel()
     local infoWidget = creature:getWidgetInformation()
 
-    if g_game.getFeature(GameBlueNpcNameColor) and creature:isNpc() and creature:isFullHealth() then
-        infoWidget.name:setColor(NPC_COLOR)
+    if creature:isNpc() then
+        infoWidget.name:setColor(npcNameColor(creature))
     end
 
     infoWidget.name:setText(name)
