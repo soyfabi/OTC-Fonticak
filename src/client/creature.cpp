@@ -440,7 +440,7 @@ void Creature::drawInformation(const MapPosInfo& mapRect, const Point& dest, con
         if (nameProgram)
             g_drawPool.setShaderProgram(nameProgram);
 
-        m_name.draw(textRect, fillColor);
+        m_name.draw(textRect, isNpc() && !isCovered() ? g_gameConfig.getNpcNameColor() : fillColor);
 
         if (nameProgram)
             g_drawPool.resetShaderProgram();

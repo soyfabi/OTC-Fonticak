@@ -1,4 +1,6 @@
+local npcColor = dofile("npc_name_color")
 local options = dofile("data_options")
+options.npcNameColor = { value = npcColor.default, normalize = npcColor.normalize, action = npcColor.apply }
 for k, obj in pairs(options) do
     if type(obj) ~= "table" then
         options[k] = { value = obj }
@@ -434,6 +436,7 @@ local function toggleMute()
 end
 
 local function setupComboBox()
+    npcColor.setup(panels.interfaceHUD)
     local minimapLineColor = panels.minimapPanel:recursiveGetChildById('minimapLineColor')
     local lineColors = {
         { 'Turquoise', '#3ae4eb' },
@@ -925,6 +928,7 @@ function controller:onInit()
 end
 
 function controller:onTerminate()
+    npcColor.close()
     removeEvent(recordingStatusEvent)
     removeEvent(recordingPulseEvent)
     if recordingIndicator then
@@ -1213,6 +1217,7 @@ function setOption(key, value, force)
         options[key] = option
     end
 
+    if option.normalize then value = option.normalize(value) end
     if not force and option.value == value then
         return
     end
@@ -1566,18 +1571,12 @@ function applyOtherHUD(opts, panelTable)
     end
 
     local othersEnabled = opts.otherHUDCreatures and opts.otherHUDCreatures.value
-    if not othersEnabled then
-        map:setDrawNames(false)
-        map:setDrawHealthBars(false)
-        if map.setDrawPartyManaBar then
-            map:setDrawPartyManaBar(false)
-        end
-    else
-        map:setDrawNames(opts.displayNames and opts.displayNames.value)
-        map:setDrawHealthBars(opts.displayHealth and opts.displayHealth.value)
-        if map.setDrawPartyManaBar then
-            map:setDrawPartyManaBar(opts.displayOtherMana and opts.displayOtherMana.value)
-        end
+    local namesEnabled = othersEnabled and opts.displayNames and opts.displayNames.value or false
+    npcColor.setEnabled(namesEnabled)
+    map:setDrawNames(namesEnabled)
+    map:setDrawHealthBars(othersEnabled and opts.displayHealth and opts.displayHealth.value or false)
+    if map.setDrawPartyManaBar then
+        map:setDrawPartyManaBar(othersEnabled and opts.displayOtherMana and opts.displayOtherMana.value or false)
     end
 
     if g_gameConfig.isDrawingInformationByWidget() and modules.game_creatureinformation then
@@ -1651,6 +1650,7 @@ function resetHUD()
     setOption('displayHarmony', true, true)
     setOption('otherHUDCreatures', true, true)
     setOption('displayNames', true, true)
+    setOption('npcNameColor', npcColor.default, true)
     setOption('displayHealth', true, true)
     setOption('displayOtherMana', true, true)
 
@@ -1940,6 +1940,7 @@ function showCustomHotkeys()
 end
 
 function hide()
+    npcColor.close()
     -- Save all settings when closing the options window
     if cancelGeneralHotkeyInlineEdit then
         cancelGeneralHotkeyInlineEdit()

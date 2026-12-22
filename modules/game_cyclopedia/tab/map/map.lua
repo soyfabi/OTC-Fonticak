@@ -1,5 +1,7 @@
 -- chunkname: @/game_cyclopedia/tab/map/map.lua
 
+local Locations = dofile('/game_cyclopedia/tab/map/locations.lua')
+local Highlight = dofile('/game_cyclopedia/tab/map/highlight.lua')
 local UI
 local virtualFloor = 7
 local refreshVirtualFloors
@@ -219,6 +221,8 @@ local function updateMarkSearchLayout(panel)
 	local showHint = showResults and hint:getText() ~= ''
 	results:setVisible(showResults)
 	hint:setVisible(showHint)
+	panel.locationList:setVisible(displayPanelExpanded and #markSearchResults > 0)
+	panel.MarkListFrame:setVisible(displayPanelExpanded and #markSearchResults == 0)
 
 	local extraHeight = 0
 	if showResults then
@@ -244,7 +248,6 @@ local function applyDisplayPanelState()
 		"filterMarksLabel",
 		"markSearch",
 		"flyToMark",
-		"MarkListFrame",
 		"viewsLabel",
 		"ViewBase"
 	}, displayPanelExpanded)
@@ -685,6 +688,29 @@ function Cyclopedia.toggleMapSection(section)
 	return true
 end
 
+local function refreshAreaHighlight()
+	local minimap = getCyclopediaMinimap()
+	if not minimap then return end
+	local data = getAreaData(selectedAreaId)
+	local camera = minimap:getCameraPosition()
+	local anchor
+	if data and camera and isAreaLabelAvailableOnFloor(data.position.z, camera.z) then
+		anchor = getAreaLabelDisplayPosition({
+			x = data.bounds.x, y = data.bounds.y, z = data.position.z
+		}, camera.z)
+	end
+	Highlight.show(minimap, data, anchor)
+	if g_satelliteMap and g_satelliteMap.clearHighlight then
+		g_satelliteMap.clearHighlight()
+		if cyclopediaSatelliteReady and not minimap.areaHighlight and data and data.maskRects then
+			g_satelliteMap.setHighlightColor("#FFD400")
+			for _, m in ipairs(data.maskRects) do
+				g_satelliteMap.addHighlightMask(m.x, m.y, m.width, m.height, m.sid)
+			end
+		end
+	end
+end
+
 local function setSelectedArea(areaId, skipConfigurationSave)
 	areaId = areaId or 0
 
@@ -708,20 +734,7 @@ local function setSelectedArea(areaId, skipConfigurationSave)
 		sendCyclopediaMapAction(CYCLOPEDIA_MAP_ACTION_SELECT, areaId)
 	end
 
-	if g_satelliteMap and g_satelliteMap.clearHighlight then
-		g_satelliteMap.clearHighlight()
-
-		local highlightData = areaDataById[areaId]
-
-		if cyclopediaSatelliteReady and highlightData and highlightData.maskRects then
-			g_satelliteMap.setHighlightColor("#FFD400")
-
-			for _, m in ipairs(highlightData.maskRects) do
-				g_satelliteMap.addHighlightMask(m.x, m.y, m.w, m.h, m.sid)
-			end
-		end
-	end
-
+	refreshAreaHighlight()
 	updateAreaInfoPanel()
 	updateAreaLabelAppearance()
 
@@ -1026,11 +1039,8 @@ local function cyclopediaAreaIdAtTile(tile)
 		return 0
 	end
 
-	-- This used to return the id of the MAIN region, so a subarea could not be selected at all.
-	-- Now we look for the specific SUBAREA (id = 100000 + index, exactly how setupCyclopediaAreas
-	-- builds them). Region rectangles overlap each other, so the first hit alone
-	-- can be wrong - we pick the candidate with the SMALLEST rectangle, and when a shape mask
-	-- exists, we resolve with it definitively (g_satelliteMap.maskContains).
+	-- The global860 mask exporter uses the same smallest-rectangle rule, with
+	-- ties resolved by zone order. Prefer native masks when available.
 	local bestIndex, bestArea = nil, math.huge
 
 	for i, z in ipairs(SatelliteZones) do
@@ -1063,132 +1073,62 @@ end
 
 local function zoneRectsBounds(rects)
 	local minX, minY, maxX, maxY = math.huge, math.huge, -math.huge, -math.huge
-
-	for _, r in ipairs(rects or {}) do
+	local largest
+	for _, r in ipairs(rects) do
 		minX = math.min(minX, r.x)
 		minY = math.min(minY, r.y)
-		maxX = math.max(maxX, r.x + r.w)
-		maxY = math.max(maxY, r.y + r.h)
+		maxX = math.max(maxX, r.x + r.width)
+		maxY = math.max(maxY, r.y + r.height)
+		if not largest or r.width * r.height > largest.width * largest.height then
+			largest = r
+		end
 	end
+	return { x = minX, y = minY, width = maxX - minX, height = maxY - minY }, largest
+end
 
-	return minX, minY, maxX, maxY
+local function registerMapArea(id, name, masks, parentAreaId, sid)
+	if #masks == 0 then return end
+	local bounds, largest = zoneRectsBounds(masks)
+	-- Keep the region label on its largest landmass, even for scattered islands.
+	local center = parentAreaId and bounds or largest
+	local data = {
+		id = id,
+		name = name,
+		parentAreaId = parentAreaId,
+		sid = sid,
+		areaType = parentAreaId and CYCLOPEDIA_AREA_TYPE_SUBAREA or CYCLOPEDIA_AREA_TYPE_AREA,
+		maskRects = masks,
+		bounds = bounds,
+		position = {
+			x = math.floor(center.x + center.width / 2),
+			y = math.floor(center.y + center.height / 2),
+			z = CYCLOPEDIA_GROUND_FLOOR
+		}
+	}
+	areaLabelData[#areaLabelData + 1] = data
+	areaDataById[id] = data
 end
 
 local function setupCyclopediaAreas()
 	local minimap = getCyclopediaMinimap()
-
-	if not minimap then
-		return
-	end
+	if not minimap then return end
 
 	areaLabelData = {}
 	areaDataById = {}
-
-	if SatelliteZones then
-		-- Build area/subarea labels from SatelliteZones (zones_data.lua). The AREA label is
-		-- clickable (setSelectedArea -> unlocks respawn donations); SUBAREA labels are descriptive.
-		local areaAccum = {}
-
-		for i, z in ipairs(SatelliteZones) do
-			local minX, minY, maxX, maxY = zoneRectsBounds(z.rects)
-
-			local subData = {
-				id = 100000 + i,
-				name = z.sub,
-				position = {
-					x = math.floor((minX + maxX) / 2),
-					y = math.floor((minY + maxY) / 2),
-					z = CYCLOPEDIA_GROUND_FLOOR
-				},
-				areaType = CYCLOPEDIA_AREA_TYPE_SUBAREA,
-				sid = z.sid,
-				rects = z.rects,
-				-- without this, selecting a subarea had nothing to highlight: the block that draws
-				-- the highlight reads only maskRects, which until now only the main regions had
-				maskRects = (function()
-					local m = {}
-
-					for _, r in ipairs(z.rects or {}) do
-						m[#m + 1] = { x = r.x, y = r.y, w = r.w, h = r.h, sid = z.sid }
-					end
-
-					return m
-				end)(),
-				parentAreaId = z.areaId
-			}
-
-			areaLabelData[#areaLabelData + 1] = subData
-			areaDataById[subData.id] = subData
-
-			local a = areaAccum[z.areaId]
-
-			if not a then
-				a = {
-					name = z.area,
-					minX = math.huge,
-					minY = math.huge,
-					maxX = -math.huge,
-					maxY = -math.huge,
-					rects = {},
-					maskRects = {}
-				}
-				areaAccum[z.areaId] = a
-			end
-
-			a.minX = math.min(a.minX, minX)
-			a.minY = math.min(a.minY, minY)
-			a.maxX = math.max(a.maxX, maxX)
-			a.maxY = math.max(a.maxY, maxY)
-
-			for _, r in ipairs(z.rects or {}) do
-				a.rects[#a.rects + 1] = r
-				-- every rect carries the subarea mask (satellite/zones/<sid>.png), so the area
-				-- highlight has the shape of the coastline rather than a rectangle
-				a.maskRects[#a.maskRects + 1] = { x = r.x, y = r.y, w = r.w, h = r.h, sid = z.sid }
-
-				-- we remember the LARGEST fragment of the region: it determines the label placement
-				local rectArea = r.w * r.h
-
-				if rectArea > (a.bestRectArea or -1) then
-					a.bestRectArea = rectArea
-					a.bestRect = r
-				end
-			end
+	local regions = {}
+	for i, zone in ipairs(SatelliteZones or {}) do
+		local region = regions[zone.areaId] or { name = zone.area, masks = {} }
+		regions[zone.areaId] = region
+		local masks = {}
+		for _, r in ipairs(zone.rects or {}) do
+			local mask = { x = r.x, y = r.y, width = r.w, height = r.h, sid = zone.sid }
+			masks[#masks + 1] = mask
+			region.masks[#region.masks + 1] = mask
 		end
-
-		for areaId, a in pairs(areaAccum) do
-			local areaData = {
-				id = areaId,
-				name = a.name,
-				-- Was: the center of the rectangle covering ALL subareas of the region. For regions
-				-- scattered across several islands that center falls in the sea, far from anything -
-				-- hence the main region names landed in wrong places when zoomed out.
-				-- Now we take the center of the LARGEST fragment, i.e. the dominant landmass.
-				position = (function()
-					local best = a.bestRect
-
-					if best then
-						return {
-							x = math.floor(best.x + best.w / 2),
-							y = math.floor(best.y + best.h / 2),
-							z = CYCLOPEDIA_GROUND_FLOOR
-						}
-					end
-
-					return {
-						x = math.floor((a.minX + a.maxX) / 2),
-						y = math.floor((a.minY + a.maxY) / 2),
-						z = CYCLOPEDIA_GROUND_FLOOR
-					}
-				end)(),
-				areaType = CYCLOPEDIA_AREA_TYPE_AREA,
-				rects = a.rects,
-				maskRects = a.maskRects
-			}
-
-			areaLabelData[#areaLabelData + 1] = areaData
-			areaDataById[areaId] = areaData
-		end
+		registerMapArea(100000 + i, zone.sub, masks, zone.areaId, zone.sid)
+	end
+	for id, region in pairs(regions) do
+		registerMapArea(id, region.name, region.masks)
 	end
 
 	if not minimap._cyclopediaAreaHooked then
@@ -1199,6 +1139,7 @@ local function setupCyclopediaAreas()
 				baseZoomChange(widget, zoom, oldZoom)
 			end
 
+			Highlight.resize(widget)
 			scheduleAreaLabelRefresh()
 		end
 
@@ -1209,6 +1150,7 @@ local function setupCyclopediaAreas()
 				baseSmoothZoomScaleChange(widget, scale)
 			end
 
+			Highlight.resize(widget)
 			updateAreaLabelAppearance()
 		end
 
@@ -1224,7 +1166,8 @@ local function setupCyclopediaAreas()
 			end
 			updateCenterButton(widget)
 
-			if position and oldPosition and position.z ~= oldPosition.z then
+			if position and (not oldPosition or position.z ~= oldPosition.z) then
+				refreshAreaHighlight()
 				if areaLabelRefreshEvent then
 					removeEvent(areaLabelRefreshEvent)
 
@@ -1931,8 +1874,8 @@ local function refreshMarkSearchResults(minimap)
 	if query ~= '' then
 		markSearchOrigin = markSearchOrigin or minimap:getCameraPosition()
 		local origin = markSearchOrigin
-		for _, flag in ipairs(minimap.flags) do
-			local match = minimap:getMarkMatchRank(flag)
+		local function addMatch(flag, rank)
+			local match = rank or minimap:getMarkMatchRank(flag)
 			if match ~= nil then
 				table.insert(markSearchResults, {
 					flag = flag,
@@ -1942,6 +1885,13 @@ local function refreshMarkSearchResults(minimap)
 				})
 			end
 		end
+		if minimap.deathMark then
+			addMatch(minimap.deathMark)
+		end
+		for _, flag in ipairs(minimap.flags) do
+			addMatch(flag)
+		end
+		Locations.search(query, addMatch)
 		table.sort(markSearchResults, function(a, b)
 			if a.match ~= b.match then return a.match < b.match end
 			if a.floor ~= b.floor then return a.floor < b.floor end
@@ -1957,21 +1907,25 @@ local function refreshMarkSearchResults(minimap)
 	end
 	if currentSearchMark and not markSearchIndices[currentSearchMark] then
 		currentSearchMark = nil
+		Locations.select(minimap, nil)
 	end
+	Locations.update(display.locationList, markSearchResults, currentSearchMark, markSearchIndices[currentSearchMark])
 	display.markSearchResults:setText(query ~= ''
-		and string.format('%s (%d)', display.markSearch:getText():trim(), #markSearchResults) or '')
-	display.markSearchHint:setText(#markSearchResults > 0 and tr('Press Enter: next mark') or '')
+		and string.format('%s (%d)', tr('Results'), #markSearchResults) or '')
+	display.markSearchHint:setText(#markSearchResults > 0 and tr('Enter: next result') or Locations.status())
 	updateMarkSearchLayout(display)
 end
 
 local function flyToSearchMatch(minimap, mark)
 	local camera = minimap:getCameraPosition()
-	if not camera or not mark or mark:isDestroyed() then
+	if not camera or not mark or (not mark.kind and mark:isDestroyed()) then
 		return
 	end
 
 	local target = mark.pos
 	currentSearchMark = mark
+	Locations.select(minimap, mark)
+	Locations.update(getDisplayBase().locationList, markSearchResults, mark, markSearchIndices[mark])
 	if not freeView then
 		Cyclopedia.toggleFreeView()
 	end
@@ -1985,7 +1939,7 @@ local function flyToSearchMatch(minimap, mark)
 
 	local function animate()
 		markFlightEvent = nil
-		if minimap:isDestroyed() or not minimap:isVisible() or mark:isDestroyed() then
+		if minimap:isDestroyed() or not minimap:isVisible() or currentSearchMark ~= mark then
 			markFlightInProgress = false
 			return
 		end
@@ -2033,6 +1987,24 @@ local function updateMarkFlight()
 	end, 300)
 end
 
+local function refreshLocationSearch(loaded)
+	local minimap = getCyclopediaMinimap()
+	if not minimap or minimap.markSearch == '' then return end
+	refreshMarkSearchResults(minimap)
+	if loaded and not currentSearchMark then updateMarkFlight() end
+end
+
+function Cyclopedia.initLocationsProtocol()
+	ProtocolGame.registerExtendedOpcode(ExtendedIds.CyclopediaLocations, Locations.receive)
+end
+
+Cyclopedia.resetLocations = Locations.reset
+
+function Cyclopedia.terminateLocationsProtocol()
+	ProtocolGame.unregisterExtendedOpcode(ExtendedIds.CyclopediaLocations)
+	Locations.reset()
+end
+
 function Cyclopedia.onFlyToMarkChange()
 	local display = getDisplayBase()
 	local options = modules.client_options
@@ -2061,6 +2033,7 @@ function Cyclopedia.searchMapMarks(text)
 		if minimap.markSearch ~= previousQuery then
 			markSearchOrigin = minimap:getCameraPosition()
 			currentSearchMark = nil
+			Locations.select(minimap, nil)
 		end
 		refreshMarkSearchResults(minimap)
 		if minimap.markSearch ~= previousQuery then
@@ -2240,6 +2213,10 @@ function initMap(contentContainer)
 	Cyclopedia.syncFlyToMarkOption(options and options.getOption('disableFlyToMark'))
 	local display = getDisplayBase()
 	if display then
+		Locations.setup(display.locationList, setElidedAreaPanelText, function(mark)
+			stopMarkFlight()
+			flyToSearchMatch(getCyclopediaMinimap(), mark)
+		end)
 		g_keyboard.bindKeyDown('Enter', flyToNextSearchMark, display.markSearch)
 	end
 	local minimap = getCyclopediaMinimap()
@@ -2284,7 +2261,7 @@ function initMap(contentContainer)
 
 	Cyclopedia.onUpdateCameraPosition()
 	refreshCyclopediaMapDownloadOverlay()
-
+	Locations.request(refreshLocationSearch)
 end
 
 function Cyclopedia.loadMap()

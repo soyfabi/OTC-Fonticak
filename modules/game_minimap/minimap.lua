@@ -103,9 +103,14 @@ local function updateSidebarCamera(forceCenter)
     updateSidebarCameraControls(widget)
 end
 
+local function deathMarkerEnabled()
+    local options = modules.client_options
+    return not options or not options.getOption('disableDeathMarker')
+end
+
 function refreshDeathMark(widget)
     if widget and not widget:isDestroyed() then
-        widget:setDeathMark(deathMark and deathMark.position, DEATH_MARK_ICON)
+        widget:setDeathMark(deathMarkerEnabled() and deathMark, DEATH_MARK_ICON)
     end
 end
 
@@ -120,6 +125,12 @@ local function clearWorldMarks()
         worldMarkMap:clearMinimapMarks()
     end
     worldMarkMap = nil
+end
+
+local function refreshWorldDeathMark()
+    if worldMarkMap and deathMark then
+        worldMarkMap:setMinimapMark(deathMark.position, deathMarkerEnabled() and DEATH_MARK_ICON or '', '', '#ffffff', true)
+    end
 end
 
 function refreshWorldMarks(enabled)
@@ -137,12 +148,11 @@ function refreshWorldMarks(enabled)
     for _, flag in ipairs(minimapWidget.flags) do
         updateWorldMark(minimapWidget, flag)
     end
-    if deathMark then
-        worldMarkMap:setMinimapMark(deathMark.position, DEATH_MARK_ICON, '', '#ffffff', true)
-    end
+    refreshWorldDeathMark()
 end
 
-local function refreshDeathMarkers()
+function refreshDeathMarkers()
+    refreshWorldDeathMark()
     refreshDeathMark(minimapWidget)
     local cyclopedia = modules.game_cyclopedia
     if cyclopedia and cyclopedia.getMapMinimapWidget then
@@ -155,15 +165,13 @@ local function setDeathMark(mark)
         removeEvent(deathMarkEvent)
         deathMarkEvent = nil
     end
-    if worldMarkMap then
-        if deathMark then
-            worldMarkMap:setMinimapMark(deathMark.position, '', '', '#ffffff', true)
-        end
-        if mark then
-            worldMarkMap:setMinimapMark(mark.position, DEATH_MARK_ICON, '', '#ffffff', true)
-        end
+    if worldMarkMap and deathMark then
+        worldMarkMap:setMinimapMark(deathMark.position, '', '', '#ffffff', true)
     end
     deathMark = mark
+    if mark then
+        mark.diedAt = mark.expiresAt - DEATH_MARK_DURATION
+    end
     refreshDeathMarkers()
 end
 
@@ -175,6 +183,12 @@ local function saveDeathMark(mark)
         g_configs.saveSettings()
     end
     setDeathMark(mark)
+end
+
+function removeDeathMark(position)
+    if deathMark and deathMark.position == position then
+        saveDeathMark(nil)
+    end
 end
 
 local function scheduleDeathMarkExpiry()
@@ -192,11 +206,11 @@ end
 local function onDeath()
     local player = g_game.getLocalPlayer()
     local pos = player and player:getPosition()
-    if not deathMarkKey or not pos or pos.x == 65535 or pos.y == 65535 or pos.z > MAX_VIRTUAL_FLOOR then
+    if not deathMarkKey or not deathMarkerEnabled() or not pos or pos.x == 65535 or pos.y == 65535 or pos.z > MAX_VIRTUAL_FLOOR then
         return
     end
 
-    saveDeathMark({ position = pos, expiresAt = os.time() + DEATH_MARK_DURATION })
+    saveDeathMark({ position = pos, level = player:getLevel(), expiresAt = os.time() + DEATH_MARK_DURATION })
     scheduleDeathMarkExpiry()
 end
 

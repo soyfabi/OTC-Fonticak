@@ -1,3 +1,11 @@
+NpcColorSwatch < UIWidget
+  size: 13 13
+  phantom: true
+  border: 1 #171717
+  anchors.right: parent.right
+  anchors.verticalCenter: parent.verticalCenter
+  margin-right: 6
+
 UIWidget
   anchors.fill: parent
   visible: false
@@ -151,6 +159,49 @@ UIWidget
           OptionCheckBox
             id: displayNames
             !text: tr('Show Name')
+
+        SmallReversedQtPanel
+          id: npcColorPanel
+          anchors.left: parent.left
+          anchors.right: parent.right
+          anchors.top: prev.bottom
+          margin-top: 4
+          margin-left: 16
+          height: 56
+
+          OptionsLabel
+            !text: tr('NPC Name Color')
+            anchors.left: parent.left
+            anchors.top: parent.top
+            margin: 4 0 0 6
+
+          UIWidget
+            id: preview
+            size: 56 14
+            text-align: right
+            phantom: true
+            text: Naji
+            font: Verdana Bold-11px-outline
+            anchors.right: parent.right
+            anchors.top: parent.top
+            margin: 4 8 0 0
+
+          OptionsQtButton
+            id: editColor
+            !text: tr('Edit')
+            !tooltip: tr('Choose a custom NPC name color.')
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            margin: 0 4 4 0
+            size: 48 20
+
+          OptionsComboBox
+            id: npcNameColor
+            anchors.left: parent.left
+            anchors.right: editColor.left
+            anchors.bottom: editColor.bottom
+            margin: 0 4 0 4
+            mouse-scroll: false
 
         SmallReversedQtPanel
           anchors.left: parent.left
