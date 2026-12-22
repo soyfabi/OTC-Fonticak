@@ -1,4 +1,4 @@
--- One surface mask per region. Both map renderers use the same minimap projection.
+-- Both map renderers use the same minimap projection.
 local Highlight = {}
 
 function Highlight.resize(map)
@@ -16,24 +16,23 @@ function Highlight.resize(map)
     })
 end
 
-function Highlight.show(map, selection, region, pos)
+function Highlight.show(map, selection, pos)
     if map.areaHighlight then
         map.areaHighlight:destroy()
         map.areaHighlight = nil
     end
     if not pos or g_game.getClientVersion() ~= 860 then return end
 
-    local path = '/game_cyclopedia/tab/map/global860/' .. region.id .. '.png'
+    local mask = selection.sid and ('subareas/' .. selection.sid) or selection.id
+    local path = '/game_cyclopedia/tab/map/global860/' .. mask .. '.png'
     if not g_resources.fileExists(path) then return end
-    local bounds, origin = selection.bounds, region.bounds
+    local bounds = selection.bounds
     local layer = g_ui.createWidget('UIWidget', map)
     map.areaHighlight = layer
     layer.bounds = bounds
     layer:setPhantom(true)
     layer:setFocusable(false)
     layer:setImageSource(path)
-    layer:setImageClip(string.format('%d %d %d %d', bounds.x - origin.x, bounds.y - origin.y,
-        bounds.width, bounds.height))
     layer:setImageSmooth(true)
     layer:setImageColor('#ffdb12')
     layer:lower()

@@ -60,7 +60,6 @@ controller:registerEvents(g_game, {
         if(version >= 860) then
             g_game.enableFeature(GameAttackSeq)
             g_game.enableFeature(GameBot)
-            g_game.enableFeature(GameExtendedOpcode)       
             g_game.enableFeature(GameSkillsBase)
             g_game.enableFeature(GamePlayerMounts)
             g_game.enableFeature(GameMagicEffectU16)

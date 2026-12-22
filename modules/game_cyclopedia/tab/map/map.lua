@@ -692,15 +692,14 @@ local function refreshAreaHighlight()
 	local minimap = getCyclopediaMinimap()
 	if not minimap then return end
 	local data = getAreaData(selectedAreaId)
-	local parent = data and getAreaData(data.parentAreaId or data.id)
 	local camera = minimap:getCameraPosition()
 	local anchor
-	if parent and camera and isAreaLabelAvailableOnFloor(data.position.z, camera.z) then
+	if data and camera and isAreaLabelAvailableOnFloor(data.position.z, camera.z) then
 		anchor = getAreaLabelDisplayPosition({
 			x = data.bounds.x, y = data.bounds.y, z = data.position.z
 		}, camera.z)
 	end
-	Highlight.show(minimap, data, parent, anchor)
+	Highlight.show(minimap, data, anchor)
 	if g_satelliteMap and g_satelliteMap.clearHighlight then
 		g_satelliteMap.clearHighlight()
 		if cyclopediaSatelliteReady and not minimap.areaHighlight and data and data.maskRects then
@@ -1040,11 +1039,8 @@ local function cyclopediaAreaIdAtTile(tile)
 		return 0
 	end
 
-	-- This used to return the id of the MAIN region, so a subarea could not be selected at all.
-	-- Now we look for the specific SUBAREA (id = 100000 + index, exactly how setupCyclopediaAreas
-	-- builds them). Region rectangles overlap each other, so the first hit alone
-	-- can be wrong - we pick the candidate with the SMALLEST rectangle, and when a shape mask
-	-- exists, we resolve with it definitively (g_satelliteMap.maskContains).
+	-- The global860 mask exporter uses the same smallest-rectangle rule, with
+	-- ties resolved by zone order. Prefer native masks when available.
 	local bestIndex, bestArea = nil, math.huge
 
 	for i, z in ipairs(SatelliteZones) do
@@ -1090,7 +1086,7 @@ local function zoneRectsBounds(rects)
 	return { x = minX, y = minY, width = maxX - minX, height = maxY - minY }, largest
 end
 
-local function registerMapArea(id, name, masks, parentAreaId)
+local function registerMapArea(id, name, masks, parentAreaId, sid)
 	if #masks == 0 then return end
 	local bounds, largest = zoneRectsBounds(masks)
 	-- Keep the region label on its largest landmass, even for scattered islands.
@@ -1099,6 +1095,7 @@ local function registerMapArea(id, name, masks, parentAreaId)
 		id = id,
 		name = name,
 		parentAreaId = parentAreaId,
+		sid = sid,
 		areaType = parentAreaId and CYCLOPEDIA_AREA_TYPE_SUBAREA or CYCLOPEDIA_AREA_TYPE_AREA,
 		maskRects = masks,
 		bounds = bounds,
@@ -1128,7 +1125,7 @@ local function setupCyclopediaAreas()
 			masks[#masks + 1] = mask
 			region.masks[#region.masks + 1] = mask
 		end
-		registerMapArea(100000 + i, zone.sub, masks, zone.areaId)
+		registerMapArea(100000 + i, zone.sub, masks, zone.areaId, zone.sid)
 	end
 	for id, region in pairs(regions) do
 		registerMapArea(id, region.name, region.masks)

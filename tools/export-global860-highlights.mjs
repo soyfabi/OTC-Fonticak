@@ -35,7 +35,7 @@ function chunk(type, data) {
   return buf
 }
 
-function writeMask(id, rects) {
+function writeMask(id, rects, sid) {
   const left = Math.min(...rects.map(r => r.x)), top = Math.min(...rects.map(r => r.y))
   const width = Math.max(...rects.map(r => r.x + r.w)) - left
   const height = Math.max(...rects.map(r => r.y + r.h)) - top
@@ -44,8 +44,10 @@ function writeMask(id, rects) {
   // Union overlapping subareas before tracing the coast, so the pulse never stacks.
   for (const r of rects) {
     for (let y = r.y; y < r.y + r.h; ++y)
-      for (let x = r.x; x < r.x + r.w; ++x)
+      for (let x = r.x; x < r.x + r.w; ++x) {
+        if (sid !== undefined && owners[(y - minY) * span + x - minX] !== sid) continue
         if (land(x, y)) pixels[(y - top) * stride + (x - left) * 4 + 4] = 160
+      }
   }
   for (let y = 0; y < height; ++y) {
     for (let x = 0; x < width; ++x) {
@@ -67,13 +69,28 @@ function writeMask(id, rects) {
   ]))
 }
 
-const areas = new Map()
+const rects = []
 for (const line of readFileSync(dir + '/zones_data.lua', 'utf8').split('\n')) {
   const id = line.match(/areaId=(\d+)/)?.[1]
   if (!id) continue
-  if (!areas.has(id)) areas.set(id, [])
+  const sid = Number(line.match(/sid=(\d+)/)?.[1])
+  if (!Number.isInteger(sid) || sid < 1 || sid > 65535) throw new Error('Invalid subarea ID')
   for (const [, x, y, w, h] of line.matchAll(/x=(\d+),y=(\d+),w=(\d+),h=(\d+)/g))
-    areas.get(id).push({ x: +x, y: +y, w: +w, h: +h })
+    rects.push({ id, sid, x: +x, y: +y, w: +w, h: +h })
 }
-mkdirSync(dir + '/global860', { recursive: true })
-for (const [id, rects] of areas) writeMask(id, rects)
+
+// Match cyclopediaAreaIdAtTile: the smallest rectangle wins, then the first
+// zone in file order. Assign tiles once, including nested areas like Elvenbane.
+const minX = Math.min(...rects.map(r => r.x)), minY = Math.min(...rects.map(r => r.y))
+const span = Math.max(...rects.map(r => r.x + r.w)) - minX
+const owners = new Uint16Array(span * (Math.max(...rects.map(r => r.y + r.h)) - minY))
+for (const r of rects.toSorted((a, b) => a.w * a.h - b.w * b.h)) {
+  for (let y = r.y; y < r.y + r.h; ++y) {
+    const start = (y - minY) * span + r.x - minX
+    for (let i = start; i < start + r.w; ++i) owners[i] ||= r.sid
+  }
+}
+
+mkdirSync(dir + '/global860/subareas', { recursive: true })
+for (const [id, group] of Map.groupBy(rects, r => r.id)) writeMask(id, group)
+for (const [sid, group] of Map.groupBy(rects, r => r.sid)) writeMask('subareas/' + sid, group, sid)

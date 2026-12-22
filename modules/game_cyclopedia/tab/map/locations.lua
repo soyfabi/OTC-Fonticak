@@ -58,7 +58,8 @@ end
 
 function Locations.request(onComplete)
     local protocol = g_game.getProtocolGame()
-    if catalog or pending or not protocol or not g_game.getFeature(GameExtendedOpcode) then return end
+    -- ProtocolGame gates sending on the server's extended opcode handshake.
+    if catalog or pending or not protocol then return end
     pending = { protocol = protocol, parts = {}, onComplete = onComplete }
     pending.timeout = scheduleEvent(function()
         pending = nil
@@ -189,6 +190,7 @@ local visibleRows = 4
 function Locations.setup(list, setElidedText, selectMark)
     list.setElidedText = setElidedText
     local scroll = list.scroll
+    scroll:setMinimum(0)
     scroll:setVisibleItems(visibleRows)
     scroll.onValueChange = function() Locations.render(list) end
     list.onMouseWheel = function(_, _, direction)
