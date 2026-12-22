@@ -286,6 +286,7 @@ local function inventoryEvent(player, slot, item, oldItem)
     -- Placeholders are declared before the UIItem in MainInventoryItem. Keep
     -- them above it so empty equipment slots remain visible.
     toggler:raise()
+    slotPanel.golden:raise()
     slotPanel.item:setWidth(34)
     slotPanel.item:setHeight(34)
 
@@ -537,6 +538,7 @@ function inventoryController:onGameStart()
     inventoryShrink = g_settings.getBoolean('mainpanel_shrink_inventory')
     refreshInventorySizes()
     refreshInventory_panel()
+    refreshBlessingInventoryHighlight()
 
     local elements = {
         {inventoryController.ui.offPanel.blessings, inventoryController.ui.onPanel.blessings},
@@ -841,8 +843,6 @@ function toggle()
     end
 end
 
-local hasAdventurerBlessing = false
-
 local function isBlessingInventoryHighlightEnabled()
     if modules.client_options and modules.client_options.hasOption and
         modules.client_options.hasOption('showBlessingInventoryHighlight') then
@@ -851,36 +851,21 @@ local function isBlessingInventoryHighlightEnabled()
     return g_settings.getBoolean('showBlessingInventoryHighlight')
 end
 
-local function applyAdventurerStyle()
+function refreshBlessingInventoryHighlight()
     if not inventoryController or not inventoryController.ui then
         return
     end
 
-    local inventorySlotWidgetIds = {
-        'helmet', 'amulet', 'backpack', 'armor', 'shield',
-        'sword', 'legs', 'boots', 'ring', 'tools'
-    }
-    local showHighlight = hasAdventurerBlessing and isBlessingInventoryHighlightEnabled()
-    for _, panelId in ipairs({'onPanel', 'offPanel'}) do
-        local ui = inventoryController.ui[panelId]
-        if ui then
-            for _, slotWidgetId in ipairs(inventorySlotWidgetIds) do
-                local slotPanel = ui:getChildById(slotWidgetId)
-                if slotPanel then
-                    slotPanel:setOn(showHighlight)
-                end
-            end
+    -- The server sends a glow flag independently of the blessing button color.
+    local player = g_game.getLocalPlayer()
+    local showHighlight = player ~= nil and player:getBlessings() == 1 and isBlessingInventoryHighlightEnabled()
+    for _, getSlot in pairs(getSlotPanelBySlot) do
+        local slotPanel = getSlot(inventoryController.ui.onPanel)
+        slotPanel.golden:setVisible(showHighlight)
+        if showHighlight then
+            slotPanel.golden:raise()
         end
     end
-end
-
-function toggleAdventurerStyle(hasBlessing)
-    hasAdventurerBlessing = hasBlessing == true
-    applyAdventurerStyle()
-end
-
-function refreshBlessingInventoryHighlight()
-    applyAdventurerStyle()
 end
 
 local BLESSING_BUTTON_IMAGES = {
@@ -910,7 +895,7 @@ function onBlessingsChange(blessings, blessVisualState)
         lastBlessVisualState = blessVisualState
     end
 
-    toggleAdventurerStyle(blessings == 1)
+    refreshBlessingInventoryHighlight()
     applyBlessingsIcon(lastBlessVisualState)
 end
 

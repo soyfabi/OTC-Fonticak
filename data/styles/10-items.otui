@@ -40,8 +40,6 @@ MainInventoryItem < UIWidget
   image-border: 3
   phantom: false
   size: 34 34
-  $on:
-    image-source: /images/inventory/containerslot_goldenborder
 
   UIWidget
     id: backpack
@@ -185,17 +183,12 @@ MainInventoryItem < UIWidget
 
   UIWidget
     id: golden
-    image-source: /images/inventory/containerslot_goldenborder
-    image-border: 3
+    border-width: 1
+    border-color: #ffda36
     anchors.fill: parent
     phantom: true
-    enabled: false
-
-    $disabled:
-      opacity: 0
-
-    $!disabled:
-      opacity: 1
+    focusable: false
+    visible: false
 
   UIItem
     id: item
