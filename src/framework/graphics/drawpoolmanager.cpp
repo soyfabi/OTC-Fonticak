@@ -113,8 +113,12 @@ void DrawPoolManager::draw()
             m_screenFramebuffer->resize(m_size);
 
         m_screenFramebuffer->bind();
-        g_painter->clear(Color::black);
     }
+
+    // The transparent UI opening and the map can resize on different frames.
+    // Never expose pixels left in the back buffer from an earlier frame.
+    g_painter->resetClipRect();
+    g_painter->clear(Color::black);
 
     for (int8_t i = -1; ++i < static_cast<uint8_t>(DrawPoolType::LAST);) {
         drawPool(static_cast<DrawPoolType>(i));
@@ -230,7 +234,7 @@ void DrawPoolManager::preDraw(const DrawPoolType type, const std::function<void(
     select(type);
     const auto pool = getCurrentPool();
 
-    // Vulkan path: dest/src go to the pool explicitly.
+    // Publish placement independently of the cached framebuffer contents.
     pool->m_vkPendingFbDest = dest;
     pool->m_vkPendingFbSrc = src;
 
@@ -289,6 +293,18 @@ void DrawPoolManager::drawPool(const DrawPoolType type) {
     drawObjects(pool);
 
     if (pool->hasFrameBuffer()) {
+        // A cache hit discards the queued prepare() action. Update just the
+        // quad on the render thread, without repainting the map texture.
+        if (pool->m_cachedBlitChanged.load(std::memory_order_relaxed)) {
+            Rect dest, src;
+            {
+                SpinLock::Guard guard(pool->m_threadLock);
+                dest = pool->m_vkFbDest;
+                src = pool->m_vkFbSrc;
+                pool->m_cachedBlitChanged.store(false, std::memory_order_relaxed);
+            }
+            pool->m_framebuffer->prepare(dest, src, pool->m_framebuffer->m_colorClear);
+        }
         g_painter->resetState();
 
         if (pool->m_beforeDraw) pool->m_beforeDraw();
