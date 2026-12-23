@@ -1,0 +1,168 @@
+SocialLabel < UIWidget
+  font: Verdana Bold-11px
+  color: #c0c0c0
+  text-align: left
+  focusable: false
+  phantom: true
+
+SocialFrame < Panel
+  image-source: /images/ui/2pixel_up_frame_borderimage
+  image-border: 2
+
+SocialInset < Panel
+  image-source: /images/ui/2pixel_up_frame_borderimage_dark_reversed
+  image-border: 2
+
+SocialTitle < SocialLabel
+  text-align: center
+  color: #929292
+  image-source: /images/ui/2pixel_up_frame_borderimage_dark
+  image-clip: 2 2 96 15
+  image-repeated: true
+  border-width-bottom: 1
+  border-color-bottom: #242424
+
+SocialSharedExperience < UIWidget
+  image-source: /images/ui/button-grey-up
+  image-border: 1
+  focusable: false
+  !tooltip: tr('Shared Experience')
+
+  UIWidget
+    anchors.centerIn: parent
+    size: 11 11
+    image-source: /images/game/shields/shield_yellow_shared
+    phantom: true
+    focusable: false
+
+SocialTab < UIButton
+  font: Verdana Bold-11px
+  color: #c0c0c0
+  text-offset: 17 1
+  image-source: /images/ui/2pixel_up_frame_borderimage
+  image-color: #ffffff
+  image-border: 2
+  focusable: false
+  $on:
+    image-color: #ffffff00
+  $hover !on:
+    image-color: #eeeeee
+
+  UIWidget
+    id: symbol
+    anchors.left: parent.left
+    anchors.verticalCenter: parent.verticalCenter
+    margin-left: 1
+    size: 32 32
+    image-source: /modules/game_social/tabs
+    phantom: true
+    focusable: false
+
+SocialCheck < CheckBox
+  font: Verdana Bold-11px
+  color: #c0c0c0
+  text-offset: 16 0
+  $disabled:
+    opacity: 0.5
+
+SocialRadio < CheckBoxCircle
+  font: Verdana Bold-11px
+  color: #c0c0c0
+  text-offset: 17 0
+
+SocialClear < UIButton
+  image-source: /images/ui/button-clear-18x18-up
+  focusable: false
+  $pressed:
+    image-source: /images/ui/button-clear-18x18-down
+
+SocialButton < Button
+  padding: 0
+  font: cipsoftFont
+  text-offset: 0 1
+
+SocialList < Panel
+  background-color: #404040
+  border-width: 1
+  border-color: #151515
+  border-color-right: #696969
+  border-color-bottom: #696969
+
+SocialColumn < SocialLabel
+  background-color: #333333
+  border-width: 1
+  border-width-top: 0
+  border-color: #696969
+  border-color-left: #171717
+  text-offset: 3 0
+
+SocialScroll < ScrollablePanel
+  layout:
+    type: verticalBox
+    fit-children: false
+
+SocialActivity < UIButton
+  text-align: left
+  text-offset: 2 0
+  font: Verdana Bold-11px
+  height: 16
+  color: #c0c0c0
+  $hover:
+    background-color: #575757
+  $on:
+    background-color: #585858
+    color: white
+
+NewMainWindow
+  id: socialWindow
+  text: Social
+  size: 752 543
+  padding: 0
+  text-offset: -1 0
+  text-align: top
+  @onEscape: modules.game_social.hide()
+
+  SocialInset
+    id: tabs
+    anchors.left: parent.left
+    anchors.top: parent.top
+    margin-left: 15
+    margin-top: 29
+    size: 721 36
+
+    UIWidget
+      anchors.fill: parent
+      margin: 2
+      image-source: /images/ui/2pixel_up_frame_borderimage
+      image-clip: 2 2 96 96
+      image-repeated: true
+      phantom: true
+      focusable: false
+
+  Panel
+    id: content
+    anchors.left: tabs.left
+    anchors.top: tabs.bottom
+    margin-top: 5
+    size: 721 420
+
+  HorizontalSeparator
+    anchors.left: tabs.left
+    anchors.right: tabs.right
+    anchors.top: content.bottom
+    margin-top: 5
+
+  SocialButton
+    id: closeButton
+    text: Close
+    anchors.right: tabs.right
+    anchors.bottom: parent.bottom
+    margin-bottom: 16
+    @onClick: modules.game_social.hide()
+
+  SocialButton
+    id: refreshButton
+    text: Refresh
+    anchors.right: closeButton.left
+    anchors.bottom: closeButton.bottom
+    margin-right: 5

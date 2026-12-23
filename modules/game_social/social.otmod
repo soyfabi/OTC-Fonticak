@@ -1,6 +1,6 @@
 Module
   name: game_social
-  description: Social dialog panel button (under development)
+  description: Social dialog for team and friend management
   author: OTC-Fonticak
   sandboxed: true
   scripts: [ social ]
