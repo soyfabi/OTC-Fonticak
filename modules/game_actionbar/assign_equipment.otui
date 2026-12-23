@@ -216,7 +216,7 @@ MainLogoWindow
     text: Cancel
     anchors.bottom: parent.bottom
     anchors.right: parent.right
-    margin-bottom: 6
+    margin-bottom: 3
     margin-right: 4
     @onClick: modules.game_actionbar.closeEquipmentAssignWindow()
 
@@ -238,12 +238,23 @@ MainLogoWindow
     enabled: false
     @onClick: modules.game_actionbar.equipmentAssignOk()
 
+  HorizontalScrollBar
+    id: equipmentSize
+    anchors.bottom: cancelButton.top
+    anchors.horizontalCenter: parent.horizontalCenter
+    margin-bottom: 5
+    width: 144
+    minimum: 1
+    maximum: 3
+    step: 1
+    !tooltip: tr('Size')
+
   Label
     id: equipmentHelpLabel
-    anchors.bottom: cancelButton.top
+    anchors.bottom: equipmentSize.top
     anchors.left: parent.left
     anchors.right: parent.right
-    margin-bottom: 6
+    margin-bottom: 5
     margin-left: 2
     margin-right: 2
     text-auto-resize: true
@@ -258,7 +269,7 @@ MainLogoWindow
     anchors.bottom: equipmentHelpLabel.top
     anchors.left: parent.left
     anchors.right: parent.right
-    margin-bottom: 6
+    margin-bottom: 3
     height: 2
 
   Panel
@@ -270,8 +281,7 @@ MainLogoWindow
     anchors.top: logoBackdropCrest.bottom
     anchors.bottom: equipmentSeparator.top
     margin-top: 2
-    margin-bottom: 6
-    margin-left: 1
+    margin-bottom: 4
 
     EquipmentAssignNeckSlot
       id: neckSlot
@@ -347,9 +357,9 @@ MainLogoWindow
     EquipmentAssignCopySetButton
       id: copySetButton
       anchors.top: feetSlot.bottom
-      anchors.left: feetSlot.left
+      anchors.right: parent.horizontalCenter
       margin-top: 6
-      margin-left: -3
+      margin-right: 2
       !tooltip: tr('Copy your equipped equipments')
       @onClick: modules.game_actionbar.equipmentAssignCopyCurrentSet()
 
@@ -360,4 +370,3 @@ MainLogoWindow
       margin-left: 5
       !tooltip: tr('Assign an icon to this equipment slot')
       @onClick: modules.game_actionbar.openEquipmentAssignIconWindow()
-
