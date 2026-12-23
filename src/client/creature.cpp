@@ -279,8 +279,8 @@ void Creature::drawInformation(const MapPosInfo& mapRect, const Point& dest, con
     // in map coordinates so the clearance follows the map zoom.
     auto creatureOffset = Point(anchorX, -displacementY - MapPosInfo::informationClearance) + getDrawOffset();
     if (m_outfit.isCreature() && m_outfit.hasMount()) {
-        // internalDraw translates the mount destination before ThingType::draw
-        // applies its displacement. Keep the information on the same anchor.
+        // Follow the mount vertically. With negative offsets, names and bars
+        // keep their horizontal tile anchor regardless of the mount's artwork.
         const auto mountOffset = getMountThingType()->getDisplacement();
         creatureOffset -= Point(useTileAnchor ? 0 : mountOffset.x, mountOffset.y);
     }

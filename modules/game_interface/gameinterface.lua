@@ -44,6 +44,23 @@ local function rememberPaneSizes()
     end
 end
 
+local function scheduleInitialPaneSizes(mode)
+    if mode ~= 0 then
+        removeEvent(initialSizeEvent)
+        initialSizeEvent = nil
+        return
+    end
+    if paneSizes or initialSizeEvent then return end
+
+    -- Let the sidebar and action bar anchors settle before the first capture.
+    initialSizeEvent = scheduleEvent(function()
+        initialSizeEvent = nil
+        if currentViewMode == 0 and not paneSizes and not draggingMapSplitter then
+            rememberPaneSizes()
+        end
+    end, 150)
+end
+
 local function updateResizeIcon()
     local mode = resizeModes[resizeMode]
     local button = mapScaleIndicator.resizeIcon
@@ -151,10 +168,13 @@ local function hookMapScaleIndicator()
     button.onMouseRelease = function()
         if not button:isHovered() then dismissIndicatorLater() end
     end
-    connect(gameMapPanel, { onGeometryChange = function()
-        updateMapScaleLabel()
-        schedulePaneResize()
-    end })
+    connect(gameMapPanel, {
+        onZoomChange = updateMapScaleLabel,
+        onGeometryChange = function()
+            updateMapScaleLabel()
+            schedulePaneResize()
+        end
+    })
     connect(gameBottomPanel, { onGeometryChange = function() schedulePaneResize() end })
     bottomSplitter.onMousePress = function(widget, mousePos, mouseButton)
         if mouseButton == MouseLeftButton then
@@ -175,6 +195,13 @@ local function hookMapScaleIndicator()
     end
     bottomSplitter.onMouseRelease = function(widget, mousePos, mouseButton)
         if draggingMapSplitter and mouseButton == MouseLeftButton then
+            -- UISplitter queues the last move. Apply it while automatic resizing
+            -- is suspended so the parent layout updates before we read heights.
+            if widget.event and not widget.event:isExecuted() then
+                removeEvent(widget.event)
+                widget.event = nil
+                widget:setMarginBottom(widget.newMargin)
+            end
             draggingMapSplitter = false
             positionMapScaleIndicator(mousePos)
             rememberPaneSizes()
@@ -633,13 +660,6 @@ function show()
         setupViewMode(2)
     end
 
-    -- Wait for the initial sidebar and action bar layouts to settle.
-    removeEvent(initialSizeEvent)
-    initialSizeEvent = scheduleEvent(function()
-        initialSizeEvent = nil
-        if currentViewMode == 0 then rememberPaneSizes() end
-    end, 150)
-
     addEvent(function()
         if not limitedZoom or g_game.isGM() then
             gameMapPanel:setMaxZoomOut(513)
@@ -652,6 +672,7 @@ function show()
 end
 
 function hide()
+    setupViewMode(0)
     draggingMapSplitter = false
     paneSizes = nil
     removeEvent(initialSizeEvent)
@@ -660,7 +681,6 @@ function hide()
     initialSizeEvent, resizeEvent, indicatorHideEvent = nil, nil, nil
     g_effects.cancelFade(mapScaleIndicator)
     mapScaleIndicator:hide()
-    setupViewMode(0)
 
     disconnect(g_app, {
         onClose = tryExit
@@ -2783,6 +2803,8 @@ function nextViewMode()
 end
 
 function setupViewMode(mode)
+    -- show() can request the default view when it is already selected.
+    scheduleInitialPaneSizes(mode)
     if mode == currentViewMode then
         return
     end
