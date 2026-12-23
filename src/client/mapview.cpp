@@ -476,6 +476,18 @@ void MapView::drawMinimapMarks(const Rect& rect)
     g_drawPool.resetClipRect();
 }
 
+Point MapView::getSpeechAnchor(const Position& position, const Rect& viewport) const
+{
+    // Speech stays at the center of the speaking tile as the map zoom changes.
+    Point p = transformPositionTo2D(position) - m_posInfo.drawOffset;
+    p.x += m_tileSize / 2;
+    p.y -= static_cast<int>(MapPosInfo::informationClearance * m_posInfo.scaleFactor);
+    p.x *= m_posInfo.horizontalStretchFactor;
+    p.y *= m_posInfo.verticalStretchFactor;
+    p += viewport.topLeft();
+    return p.scale(g_app.getStaticTextScale());
+}
+
 void MapView::drawForeground(const Rect& rect)
 {
     drawMinimapMarks(rect);
@@ -488,11 +500,7 @@ void MapView::drawForeground(const Rect& rect)
         if (pos.z != m_posInfo.camera.z && staticText->getMessageMode() == Otc::MessageNone)
             continue;
 
-        Point p = transformPositionTo2D(pos) - m_posInfo.drawOffset;
-        p.x *= m_posInfo.horizontalStretchFactor;
-        p.y *= m_posInfo.verticalStretchFactor;
-        p += rect.topLeft();
-        staticText->drawText(p.scale(g_app.getStaticTextScale()), rect);
+        staticText->drawText(getSpeechAnchor(pos, rect), rect);
     }
 
     g_drawPool.scale(g_app.getAnimatedTextScale());

@@ -52,6 +52,8 @@ struct AwareRange
 
 struct MapPosInfo
 {
+    static constexpr int informationClearance = 10;
+
     Rect rect;
     Rect srcRect;
     Point drawOffset;

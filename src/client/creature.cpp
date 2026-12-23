@@ -277,8 +277,7 @@ void Creature::drawInformation(const MapPosInfo& mapRect, const Point& dest, con
     const auto& parentRect = mapRect.rect;
     // Keep the name and its bars above the outfit as one group. Apply this
     // in map coordinates so the clearance follows the map zoom.
-    constexpr int informationClearance = 10;
-    auto creatureOffset = Point(anchorX, -displacementY - informationClearance) + getDrawOffset();
+    auto creatureOffset = Point(anchorX, -displacementY - MapPosInfo::informationClearance) + getDrawOffset();
     if (m_outfit.isCreature() && m_outfit.hasMount()) {
         // internalDraw translates the mount destination before ThingType::draw
         // applies its displacement. Keep the information on the same anchor.
