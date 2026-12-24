@@ -2867,6 +2867,7 @@ function setupViewMode(mode)
     applyMobileMargins()
     currentViewMode = mode
     applyExtendedViewLayout(mode == 2)
+    updateMapScaleLabel()
     if modules.client_topmenu and modules.client_topmenu.updatePingWidgetPosition then
         addEvent(function()
             modules.client_topmenu.updatePingWidgetPosition()
