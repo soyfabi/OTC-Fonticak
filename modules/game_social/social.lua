@@ -4,6 +4,98 @@ local groups = {}
 local vocations = { 'Druid', 'Knight', 'Paladin', 'Sorcerer', 'Monk' }
 local activities = { 'Boss', 'Hunt', 'Quest', 'Other' }
 
+local state, current, render = {}, 1, {}
+local privacyDraft, privacyEvent
+local searchEvent, searchError
+local function cancelSearch()
+    if searchEvent then removeEvent(searchEvent) end
+    searchEvent = nil
+end
+local friendGroups = { 'Close Friends', 'Friends', 'Contacts' }
+
+local function request(action, ...)
+    local protocol = g_game.getProtocolGame()
+    if not protocol or not g_game.isOnline() then return end
+    local fields = { action, ... }
+    for i, value in ipairs(fields) do
+        fields[i] = tostring(value)
+        if fields[i]:find('[|%c]') then return end
+    end
+    local msg = OutputMessage.create()
+    msg:addU8(0x4F)
+    msg:addString(table.concat(fields, '|'))
+    protocol:send(msg)
+end
+
+local function refresh()
+    if current <= 2 then
+        request('teams', state.catalogue and 'list' or 'catalogue')
+    elseif current <= 4 then
+        request('contacts')
+    elseif current == 5 then
+        cancelSearch()
+        local name = window.content.page5:recursiveGetChildById('search'):getText():trim()
+        if #name >= 2 then request('search', name) end
+    else
+        request('settings')
+    end
+end
+
+local function receive(_, _, data)
+    if not window then return end
+    if data.profile or data.action == 'search' then
+        if current ~= 5 or not window:isVisible() then return end
+        local name = window.content.page5:recursiveGetChildById('search'):getText():trim()
+        local query = data.profile and data.profile.name or data.query
+        if query and query:lower() ~= name:lower() then return end
+        state.profile, searchError = data.profile, data.error
+        render[5]()
+        return
+    end
+    if data.error then
+        if data.action == 'privacy' and not privacyEvent then
+            privacyDraft = nil
+            if current == 7 then render[7]() end
+            request('settings')
+        end
+        displayErrorBox('Social', data.error)
+        return
+    end
+    for key, value in pairs(data) do state[key] = value end
+    if data.privacy == privacyDraft and not privacyEvent then privacyDraft = nil end
+    if data.changed and current == 5 and window:isVisible() then
+        state.profile = nil
+        window.content.page5:recursiveGetChildById('search'):clearText()
+        window.tabs.tab4:onClick()
+        local index = data.changed == 'invite' and 2 or data.changed == 'block' and 3 or 1
+        window.content.page4:recursiveGetChildById('filter' .. index):onClick()
+        return
+    end
+    if (data.teams and current <= 2) or (data.contacts and (current == 3 or current == 4))
+        or (data.privacy and current >= 6) then
+        render[current]()
+    end
+end
+
+local function bits(names, boxes)
+    local flags = ''
+    for _, name in ipairs(names) do
+        flags = flags .. (boxes[name]:isChecked() and '1' or '0')
+    end
+    return flags
+end
+
+local function startTimestamp(panel)
+    if panel.immediate:isChecked() then return 0 end
+    local h, m = tonumber(panel.hour:getText()), tonumber(panel.minute:getText())
+    if not h or not m then return end
+    local date = os.date('*t')
+    date.hour, date.min, date.sec, date.isdst = h, m, 0, nil
+    local time = os.time(date)
+    if time < os.time() - 60 then time = time + 86400 end
+    return time
+end
+
 -- Coordinates are relative to the section, so anchors follow the window when dragged.
 local function place(parent, style, x, y, width, height, id)
     local w = g_ui.createWidget(style, parent)
@@ -38,16 +130,21 @@ local function number(parent, id, x, y, value)
     return edit
 end
 
-local function search(parent, x, y, width, changed)
-    local edit = place(parent, 'TextQtEdit', x, y, width, 20, 'search')
+local function search(parent, x, y, width, changed, character)
+    local size = character and 20 or 18
+    local edit = place(parent, 'TextQtEdit', x, y, width, size + 2, 'search')
     edit:setPaddingRight(22)
-    local hint = label(parent, 'Type to search', x + 5, y + 2, width - 28)
+    local hint = label(parent, 'Type to search', x + 5, y + (character and 3 or 2), width - 28)
     hint:setColor('#727272')
+    local clear = place(parent, character and 'SocialSearchClear' or 'SocialClear',
+        x + width - size - 1, y + 1, size, size)
+    clear:setEnabled(not character)
     edit.onTextChange = function(_, text)
         hint:setVisible(text == '')
+        if character then clear:setEnabled(text ~= '') end
         if changed then changed(text) end
     end
-    place(parent, 'SocialClear', x + width - 19, y + 1, 18, 18).onClick = function()
+    clear.onClick = function()
         edit:clearText()
         edit:focus()
     end
@@ -119,6 +216,7 @@ local function startTime(parent, x, y, joining)
             if not enabled then field:setImageClip('0 0 91 20') end
             field:setOpacity(enabled and 1 or 0.5)
         end
+        if parent.timeChanged then parent.timeChanged() end
         summary:setOpacity(enabled and 1 or 0.5)
         if tolerance then tolerance:setEnabled(enabled) end
         local h, m = hour:getText(), minute:getText()
@@ -146,6 +244,35 @@ local function list(parent, y, width, height, columns, message)
         empty:setTextAlign(AlignCenter)
         empty:setText(message)
     end
+
+    local rows = place(frame, 'SocialScroll', 1, 17, width - 14, height - 18)
+    scrollbar:setDefaultScroll()
+    scrollbar:setStep(20)
+    rows:setVerticalScrollBar(scrollbar)
+    frame.clear = function()
+        rows:destroyChildren()
+        scrollbar:setValue(0)
+        if frame.empty then frame.empty:show() end
+    end
+    frame.add = function(values, options)
+        if frame.empty then frame.empty:hide() end
+        local row = g_ui.createWidget('SocialActivity', rows)
+        row:setHeight(20)
+        local offset = 0
+        for i, col in ipairs(columns) do
+            local w = col[2] or width - offset - 14
+            label(row, tostring(values[i] or ''), offset + 3, 2, w - 4)
+            offset = offset + w
+        end
+        row:setTooltip(table.concat(values, '  '))
+        if options and #options > 0 then
+            row.onClick = function(_, pos)
+                local menu = g_ui.createWidget('PopupMenu')
+                for _, option in ipairs(options) do menu:addOption(option[1], option[2]) end
+                menu:display(pos or g_window.getMousePosition())
+            end
+        end
+    end
     return frame
 end
 
@@ -155,22 +282,75 @@ local function joinTeam(page)
     local vocation = player and player:getVocationNameByClientId():match('(%a+)$')
     label(filters, 'Level:', 2, 22, 95, AlignRight)
     number(filters, 'level', 102, 22, player and player:getLevel())
-    choices(filters, 'Vocations:', vocations, 102, 43, vocation)
-    choices(filters, 'Activity Type:', activities, 102, 99, true)
+    local roles = choices(filters, 'Vocations:', vocations, 102, 43, vocation)
+    local types = choices(filters, 'Activity Type:', activities, 102, 99, true)
     label(filters, 'Team Size:', 260, 22, 79, AlignRight)
     number(filters, 'minimumSize', 344, 22)
     label(filters, '-', 395, 22, 8, AlignCenter)
     number(filters, 'maximumSize', 404, 22)
     startTime(filters, 344, 40, true)
     label(filters, 'Search:', 267, 110, 72)
-    search(filters, 344, 107, 370)
-    list(page, 144, 721, 276, {
+    search(filters, 344, 107, 370, function() render[1]() end)
+    local results = list(page, 144, 721, 276, {
         { 'Activity', 212 }, { 'Level', 80 }, { 'Size', 65 }, { 'Vocations', 100 },
-        { 'Start Time', 90 }, { 'Leader', 100 }, { 'Status' }
+        { 'Start Time', 80 }, { 'Leader', 100 }, { 'Status' }
     }, 'Currently no one is assembling a team. Assemble your own team!')
+
+    render[1] = function()
+        results.clear()
+        local level = tonumber(filters.level:getText())
+        local min = tonumber(filters.minimumSize:getText()) or 0
+        local max = tonumber(filters.maximumSize:getText()) or 99999
+        local query = filters.search:getText():lower()
+        local start = startTimestamp(filters)
+        local tolerance = filters.tolerance:getText()
+        local seconds = tonumber(tolerance:match('%d+')) * (tolerance:find('h') and 3600 or 60)
+        local selected = bits(vocations, roles)
+        for _, t in ipairs(state.teams or {}) do
+            local names, matches = {}, selected == '00000'
+            for i, name in ipairs(vocations) do
+                if t.mask:sub(i, i) == '1' then
+                    names[#names+1] = name:sub(1, 1)
+                    matches = matches or roles[name]:isChecked()
+                end
+            end
+            local title = t.kind .. ': ' .. t.activity
+            local immediate = t.time <= os.time()
+            local timeMatch = not start or (start == 0 and immediate)
+                or (start > 0 and t.time >= start and t.time <= start + seconds)
+            if t.status ~= '' or (matches and types[t.kind]:isChecked() and timeMatch
+                and (not level or (level >= t.min and level <= t.max)) and t.size >= min and t.size <= max
+                and (title .. ' ' .. t.name):lower():find(query, 1, true)) then
+                local options = {}
+                if t.status ~= '' then
+                    if t.status == 'Accepted' then
+                        options[1] = {'Join party', function()
+                            g_game.partyJoin(t.id)
+                            request('teams', 'list')
+                        end}
+                    end
+                    options[#options+1] = {t.status == 'Leader' and 'Stop assembling' or 'Leave listing', function() request('leave') end}
+                elseif t.free > 0 then
+                    options[1] = {'Apply to team', function() request('apply', t.id) end}
+                end
+                results.add({title, t.min .. '-' .. t.max, (t.size - t.free) .. '/' .. t.size,
+                    table.concat(names, ' '), immediate and 'Now' or os.date('%H:%M', t.time), t.name,
+                    t.status ~= '' and t.status or (t.free > 0 and 'Open' or 'Full')}, options)
+            end
+        end
+        results.empty:setText(not state.teams and 'Waiting for server...' or
+            (#state.teams == 0 and 'Currently no one is assembling a team. Assemble your own team!' or 'No matching teams.'))
+    end
+    for _, boxes in ipairs({roles, types}) do
+        for _, box in pairs(boxes) do box.onCheckChange = render[1] end
+    end
+    for _, field in ipairs({filters.level, filters.minimumSize, filters.maximumSize}) do
+        field.onTextChange = render[1]
+    end
+    filters.tolerance.onOptionChange = render[1]
+    filters.timeChanged = render[1]
 end
 
--- Local preview of the activity picker until the server provides its catalogue.
 local function activityPicker(parent)
     local types = choices(parent, 'Activity Type:', activities, 102, 185, true)
     local frame = place(parent, 'SocialList', 7, 243, 344, 127)
@@ -180,23 +360,15 @@ local function activityPicker(parent)
     bar:setStep(16)
     rows:setVerticalScrollBar(bar)
     local selected
-    local function add(kind, name)
+    local function add(kind, name, index)
         local row = g_ui.createWidget('SocialActivity', rows)
-        row.kind = kind
+        row.kind, row.index = kind, index
         row:setColoredText({ kind .. ': ', '#ffffff', name, '#c0c0c0' })
         row.onClick = function()
             if selected then selected:setOn(false) end
             selected = row
+            parent.selectedActivity = row
             row:setOn(true)
-        end
-    end
-    for _, kind in ipairs(activities) do
-        add(kind, '-- unspecified --')
-        if kind == 'Boss' then
-            for _, name in ipairs({ 'A Weak Spot', 'Abyssador', 'Adlerauge', 'Adventurer Group',
-                                    'Aftershock', 'Ahau', 'Alptramun' }) do
-                add(kind, name)
-            end
         end
     end
     local function filter()
@@ -204,9 +376,14 @@ local function activityPicker(parent)
         local count = 0
         for _, row in ipairs(rows:getChildren()) do
             local visible = types[row.kind]:isChecked() and row:getText():lower():find(query, 1, true) ~= nil
+            if not visible and selected == row then
+                row:setOn(false)
+                selected, parent.selectedActivity = nil, nil
+            end
             row:setVisible(visible)
             if visible then
-                row:setBackgroundColor(count % 2 == 0 and '#484848' or '#414141')
+                -- The style restores this stripe when hover or selection ends.
+                row:setChecked(count % 2 == 0)
                 count = count + 1
             end
         end
@@ -215,7 +392,15 @@ local function activityPicker(parent)
     label(parent, 'Search:', 8, 220, 89, AlignRight)
     search(parent, 102, 218, 249, filter)
     for _, box in pairs(types) do box.onCheckChange = filter end
-    filter()
+    local loaded = false
+    return function(catalogue)
+        if loaded then return end
+        loaded = true
+        for _, kind in ipairs(activities) do
+            for index, name in ipairs(catalogue[kind]) do add(kind, name, index) end
+        end
+        filter()
+    end
 end
 
 local function assembleTeam(page)
@@ -225,87 +410,263 @@ local function assembleTeam(page)
     label(settings, '-', 153, 22, 8, AlignCenter)
     number(settings, 'maximumLevel', 162, 22)
     place(settings, 'SocialSharedExperience', 217, 22, 16, 16, 'sharedExperience')
-    choices(settings, 'Vocations:', vocations, 102, 43)
+    settings.sharedExperience.onClick = function()
+        local level = g_game.getLocalPlayer():getLevel()
+        settings.minimumLevel:setText(tostring(math.ceil(level * 2 / 3)))
+        settings.maximumLevel:setText(tostring(math.floor(level * 1.5)))
+    end
+    local roles = choices(settings, 'Vocations:', vocations, 102, 43)
     label(settings, 'Team Size:', 2, 97, 95, AlignRight)
     number(settings, 'teamSize', 102, 96)
     label(settings, 'Free Slots:', 2, 117, 95, AlignRight)
     number(settings, 'freeSlots', 102, 116)
     place(settings, 'HorizontalSeparator', 7, 138, 344, 2)
     startTime(settings, 102, 146, false)
-    activityPicker(settings)
-    check(settings, 'Accept current party members to team', 7, 375, 341, false):disable()
+    local populate = activityPicker(settings)
+    local party = check(settings, 'Accept current party members to team', 7, 375, 341, false)
     local start = place(settings, 'SocialButton', 223, 393, 128, 20)
     start:setText('Start Assembling Team')
     start:disable()
 
     local team = section(page, 'Team', 363, 0, 358, 420)
+    local composition, counters = {}, {}
     label(team, 'Composition:', 6, 21, 105, AlignRight)
     for i, name in ipairs(vocations) do
-        label(team, '0 x ' .. name, 132 + (i - 1) % 2 * 94, 21 + math.floor((i - 1) / 2) * 18, 100)
+        composition[name] = label(team, '0 x ' .. name, 132 + (i - 1) % 2 * 94, 21 + math.floor((i - 1) / 2) * 18, 100)
     end
     label(team, 'Team Status:', 6, 75, 105, AlignRight)
-    for i, icon in ipairs({ 'icons/icon-yes', 'game/shields/shield_yellow', 'ui/icon-questionmark', 'icons/icon-no' }) do
-        local x = 132 + (i - 1) * 32
-        label(team, '0', x, 75, 10)
-        place(team, 'UIWidget', x + 10, 76, 12, 12):setImageSource('/images/' .. icon)
+    -- Keep the four symbols at their native pixel sizes, separate from the live counters.
+    local symbols = {
+        { x = 23,  y = 19, width = 12, height = 9 },
+        { x = 55,  y = 17, width = 11, height = 13 },
+        { x = 86,  y = 17, width = 9,  height = 13 },
+        { x = 114, y = 19, width = 12, height = 9 }
+    }
+    for i, clip in ipairs(symbols) do
+        local x = 120 + clip.x
+        counters[i] = label(team, '0', x - 19, 75, 16, AlignRight)
+        local icon = place(team, 'UIWidget', x, 59 + clip.y, clip.width, clip.height)
+        icon:setImageSource('/modules/game_social/team-status')
+        icon:setImageClip(clip)
     end
     local members = list(team, 94, 344, 319, {
-        { 'Name', 140 }, { 'Level', 50 }, { 'Vocation', 80 }, { 'Status' }
+        { 'Name', 126 }, { 'Level', 50 }, { 'Vocation', 80 }, { 'Status' }
     }, 'No team members yet.\nStart to assemble a team!')
     members:setMarginLeft(7)
+
+    start.onClick = function()
+        if state.owner then return request('leave') end
+        local row = settings.selectedActivity
+        if not row then return displayErrorBox('Social', 'Select an activity.') end
+        local time = startTimestamp(settings)
+        if not time then return displayErrorBox('Social', 'Select a start time.') end
+        local size = tonumber(settings.teamSize:getText()) or 0
+        local mask = bits(vocations, roles)
+        request('create', size, tonumber(settings.freeSlots:getText()) or size - 1,
+            tonumber(settings.minimumLevel:getText()) or 1, tonumber(settings.maximumLevel:getText()) or 99999,
+            mask == '00000' and '11111' or mask, row.kind, row.index, time, party:isChecked() and 1 or 0)
+    end
+    render[2] = function()
+        if state.catalogue then populate(state.catalogue) end
+        start:setEnabled(state.teams ~= nil)
+        start:setText(state.owner and 'Stop Assembling' or 'Start Assembling Team')
+        members.clear()
+        local counts, totals = {}, {0, 0, 0, 0}
+        for _, member in ipairs(state.members or {}) do
+            local status = member.status
+            local index = status == 'Leader' and 2 or status == 'Pending' and 3 or 1
+            totals[index] = totals[index] + 1
+            if status ~= 'Pending' then counts[member.vocation] = (counts[member.vocation] or 0) + 1 end
+            local options = {}
+            if status == 'Pending' then
+                options = {
+                    {'Accept and invite to party', function() request('decide', member.id, 'accept') end},
+                    {'Decline', function() request('decide', member.id, 'decline') end}
+                }
+            end
+            members.add({member.name, member.level, member.vocation, status}, options)
+        end
+        for name, field in pairs(composition) do field:setText((counts[name] or 0) .. ' x ' .. name) end
+        for i, field in ipairs(counters) do field:setText(tostring(totals[i])) end
+    end
+
 end
 
 local function filterList(page, options, columns)
     local frame = place(page, 'SocialFrame', 0, 0, 721, 36)
     local group = radioGroup()
+    local radios = {}
     local width = 0
     for _, option in ipairs(options) do width = width + option[2] end
     local x = math.floor((721 - width) / 2)
     for i, option in ipairs(options) do
-        local radio = place(frame, 'SocialRadio', x, 12, option[2], 12)
+        local radio = place(frame, 'SocialRadio', x, 12, option[2], 12, 'filter' .. i)
+        radio.index, radio.title = i, option[1]
+        radios[i] = radio
         radio:setText(option[1])
         group:addWidget(radio)
         if i == 1 then group:selectWidget(radio) end
         x = x + option[2]
     end
-    list(page, 41, 721, 379, columns)
+    return list(page, 41, 721, 379, columns, 'No entries.'), group, radios
+end
+
+local function link(person, action, group)
+    return function() request('link', person.id, action, group or 0) end
 end
 
 local function friends(page)
-    filterList(page, {
+    local rows, group = filterList(page, {
         { 'Show all', 90 }, { 'Close Friends', 123 }, { 'Friends', 85 }, { 'Contacts', 85 }
     }, {
-        { 'Main Character', 317 }, { 'Level', 50 }, { 'Vocation', 100 }, { 'World', 100 }, { 'Friend Group' }
+        { 'Character', 317 }, { 'Level', 50 }, { 'Vocation', 100 }, { 'World', 100 }, { 'Friend Group' }
     })
+    render[3] = function()
+        rows.clear()
+        local filter = group:getSelectedWidget().index - 1
+        for _, person in ipairs(state.contacts or {}) do
+            if person.state == 'friends' and (filter == 0 or person.group == filter) then
+                local options = {}
+                for i, name in ipairs(friendGroups) do
+                    if i ~= person.group then table.insert(options, {'Move to ' .. name, link(person, 'group', i)}) end
+                end
+                table.insert(options, {'Remove friend', link(person, 'remove')})
+                table.insert(options, {'Block', link(person, 'block')})
+                rows.add({person.name, person.level, person.vocation, state.world, friendGroups[person.group]}, options)
+            end
+        end
+    end
+    group.onSelectionChange = render[3]
 end
 
 local function invitations(page)
-    filterList(page, {
-        { 'Received Invitations (0)', 194 }, { 'Sent Invitations (0)', 164 }, { 'Blacklist (0)', 104 }
-    }, { { 'Main Character', 290 }, { 'Invited By', 260 }, { 'Date' } })
+    local rows, group, radios = filterList(page, {
+        { 'Received Invitations', 194 }, { 'Sent Invitations', 164 }, { 'Blacklist', 130 }
+    }, { { 'Character', 290 }, { 'Invited By', 260 }, { 'Date' } })
+    local keys = {'received', 'sent', 'blocked'}
+    render[4] = function()
+        rows.clear()
+        local counts = {received = 0, sent = 0, blocked = 0}
+        for _, p in ipairs(state.contacts or {}) do
+            if counts[p.state] then counts[p.state] = counts[p.state] + 1 end
+            if p.state == keys[group:getSelectedWidget().index] then
+                local options, sender
+                if p.state == 'received' then
+                    sender = p.name
+                    options = {{'Accept', link(p, 'accept')}, {'Decline', link(p, 'remove')}, {'Block', link(p, 'block')}}
+                elseif p.state == 'sent' then
+                    sender = state.name
+                    options = {{'Cancel invitation', link(p, 'remove')}}
+                else
+                    sender = '-'
+                    options = {{'Unblock', link(p, 'unblock')}}
+                end
+                rows.add({p.name, sender, os.date('%Y-%m-%d', p.date)}, options)
+            end
+        end
+        for i, radio in ipairs(radios) do radio:setText(radio.title .. ' (' .. counts[keys[i]] .. ')') end
+    end
+    group.onSelectionChange = render[4]
 end
 
 local function characterSearch(page)
     local frame = place(page, 'SocialFrame', 0, 0, 721, 42)
     label(frame, 'Search Character:', 10, 13, 304, AlignRight)
-    search(frame, 324, 10, 200)
-    local result = place(page, 'SocialInset', 0, 47, 721, 373)
-    label(result, "Type in a character name to learn more about this character's account.", 0, 179, 721, AlignCenter)
+    local result = place(page, 'SocialSearchResults', 0, 47, 721, 373)
+    render[5] = function()
+        result:destroyChildren()
+        local p = state.profile
+        if not p or p.name:lower() ~= frame.search:getText():trim():lower() then
+            label(result, searchError or "Type in a character name to learn more about this character's account.",
+                0, 179, 721, AlignCenter)
+            return
+        end
+        label(result, p.name, 0, 40, 721, AlignCenter)
+        label(result, p.level and ('Level ' .. p.level .. ' - ' .. p.vocation) or 'Character information is private.',
+            0, 70, 721, AlignCenter)
+        if p.characters then label(result, 'Characters on this world: ' .. p.characters, 0, 96, 721, AlignCenter) end
+        if p.badges then label(result, table.concat(p.badges, '   '), 0, 120, 721, AlignCenter) end
+        if p.equipment then
+            for i, item in ipairs(p.equipment) do
+                label(result, item, 85 + (i-1)%2 * 275, 155 + math.floor((i-1)/2)*21, 270, AlignCenter)
+            end
+        end
+        if not p.self then
+            local action = place(result, 'SocialButton', 242, 301, 120, 22)
+            action:setText(p.friend and 'Remove Friend' or 'Invite Friend')
+            action.onClick = link(p, p.friend and 'remove' or 'invite')
+            local block = place(result, 'SocialButton', 370, 301, 90, 22)
+            block:setText('Block')
+            block.onClick = link(p, 'block')
+        end
+    end
+    search(frame, 324, 10, 200, function(text)
+        cancelSearch()
+        state.profile, searchError = nil, nil
+        render[5]()
+        if #text:trim() >= 2 then searchEvent = scheduleEvent(refresh, 450) end
+    end, true)
+    frame.search:setMaxLength(32)
+    frame.search.onEnter = refresh
 end
 
 local function badges(page)
-    filterList(page, {
+    local rows, group = filterList(page, {
         { 'All', 52 }, { 'Locked', 81 }, { 'Unlocked', 96 }, { 'Displayed', 99 }, { 'Hidden', 68 }
     }, { { 'Badge', 270 }, { 'Description', 280 }, { 'Displayed' } })
+    render[6] = function()
+        rows.clear()
+        local filter = group:getSelectedWidget().index
+        for i, b in ipairs(state.badges or {}) do
+            local matches = {true, not b.unlocked, b.unlocked, b.visible, b.unlocked and not b.visible}
+            if matches[filter] then
+                local function change()
+                    local flags = ''
+                    for j, item in ipairs(state.badges) do
+                        flags = flags .. ((item.visible ~= (j == i)) and '1' or '0')
+                    end
+                    request('save', 'badges', flags)
+                end
+                rows.add({'Level ' .. b.level, 'Reach level ' .. b.level, b.unlocked and (b.visible and 'Yes' or 'No') or 'Locked'},
+                    b.unlocked and {{b.visible and 'Hide badge' or 'Display badge', change}} or nil)
+            end
+        end
+    end
+    group.onSelectionChange = render[6]
 end
 
 local function friendsConfig(page)
+    local boxes = {}
+    local loading = false
+    local function changed()
+        if loading or not state.privacy then return end
+        local flags = {}
+        for i, box in ipairs(boxes) do flags[i] = box:isChecked() and '1' or '0' end
+        privacyDraft = table.concat(flags)
+        -- Coalesce rapid clicks and keep the draft across tab changes and late replies.
+        if privacyEvent then removeEvent(privacyEvent) end
+        privacyEvent = scheduleEvent(function()
+            privacyEvent = nil
+            request('save', 'privacy', privacyDraft)
+        end, 400)
+    end
     for i, name in ipairs({ 'Close Friends', 'Friends', 'Contacts', 'Others' }) do
         local frame = section(page, name, 0, (i - 1) * 88, 721, 78)
         for j, text in ipairs({ 'Show Character Info', 'Show Account Info', 'Allow Inspect' }) do
             local box = check(frame, text, 9, 22 + (j - 1) * 18, 180, false)
-            box:setTooltip('Preview only. Privacy settings are not connected to the server.')
+            box.onCheckChange = changed
+            box:setTooltip(({'Level, vocation and displayed badges', 'Character count on this world', 'Equipped item names while online'})[j])
+            boxes[#boxes + 1] = box
         end
+    end
+    render[7] = function()
+        loading = true
+        local flags = privacyDraft or state.privacy
+        for i, box in ipairs(boxes) do
+            box:setEnabled(flags ~= nil)
+            box:setChecked(flags ~= nil and flags:sub(i, i) == '1')
+        end
+        loading = false
     end
 end
 
@@ -320,6 +681,7 @@ local tabs = {
 }
 
 local function selectTab(index)
+    cancelSearch()
     local x = 1
     for i, tab in ipairs(tabs) do
         local active = i == index
@@ -340,7 +702,10 @@ local function selectTab(index)
         if page then page:setVisible(active) end
     end
     window.tabs:setWidth(x + 1)
-    window.refreshButton:setVisible(index == 1)
+    current = index
+    window.refreshButton:setVisible(index <= 4)
+    render[index]()
+    if window:isVisible() then refresh() end
 end
 
 local function createWindow()
@@ -351,8 +716,8 @@ local function createWindow()
         button:setTooltip(tab[1])
         button.onClick = function() selectTab(i) end
     end
-    window.refreshButton:setTooltip('Team listings are not connected to the server yet.')
-    window.refreshButton:disable()
+    window.refreshButton.onClick = refresh
+    window:hide()
     selectTab(1)
 end
 
@@ -376,6 +741,11 @@ local function onGameStart()
 end
 
 local function onGameEnd()
+    cancelSearch()
+    searchError = nil
+    if privacyEvent then removeEvent(privacyEvent) end
+    privacyEvent, privacyDraft = nil, nil
+    state, current, render = {}, 1, {}
     for _, group in ipairs(groups) do group:destroy() end
     groups = {}
     if window then
@@ -389,6 +759,7 @@ local function onGameEnd()
 end
 
 function init()
+    ProtocolGame.registerExtendedJSONOpcode(149, receive)
     connect(g_game, {
         onGameStart = onGameStart,
         onGameEnd = onGameEnd
@@ -400,6 +771,7 @@ function init()
 end
 
 function terminate()
+    ProtocolGame.unregisterExtendedJSONOpcode(149)
     disconnect(g_game, {
         onGameStart = onGameStart,
         onGameEnd = onGameEnd
@@ -413,10 +785,12 @@ function show()
     window:show()
     window:raise()
     window:focus()
+    refresh()
     if socialButton then socialButton:setOn(true) end
 end
 
 function hide()
+    cancelSearch()
     if window then window:hide() end
     if socialButton then socialButton:setOn(false) end
 end

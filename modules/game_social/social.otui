@@ -13,6 +13,24 @@ SocialInset < Panel
   image-source: /images/ui/2pixel_up_frame_borderimage_dark_reversed
   image-border: 2
 
+SocialSearchResults < Panel
+  image-source: /images/ui/2pixel_up_frame_borderimage
+  image-clip: 2 2 96 96
+  image-repeated: true
+  border-width: 1
+  border-color: #171717
+  border-color-right: #737373
+  border-color-bottom: #737373
+
+SocialSearchClear < UIButton
+  focusable: false
+  image-source: /images/ui/button-clear-20x20-up
+  opacity: 1
+  $pressed:
+    image-source: /images/ui/button-clear-20x20-down
+  $disabled:
+    opacity: 0.35
+
 SocialTitle < SocialLabel
   text-align: center
   color: #929292
@@ -62,6 +80,7 @@ SocialCheck < CheckBox
   font: Verdana Bold-11px
   color: #c0c0c0
   text-offset: 16 0
+  opacity: 1
   $disabled:
     opacity: 0.5
 
@@ -107,10 +126,13 @@ SocialActivity < UIButton
   font: Verdana Bold-11px
   height: 16
   color: #c0c0c0
-  $hover:
+  background-color: #414141
+  $checked !hover !on:
+    background-color: #484848
+  $hover !on:
     background-color: #575757
   $on:
-    background-color: #585858
+    background-color: #646464
     color: white
 
 NewMainWindow
