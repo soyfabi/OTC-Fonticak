@@ -53,6 +53,13 @@ SocialSharedExperience < UIWidget
     phantom: true
     focusable: false
 
+SocialLeader < UIWidget
+  image-source: /modules/game_social/leader
+  image-clip: 14 13 6 8
+  image-rect: 2 3 6 8
+  focusable: false
+  !tooltip: tr('Leader')
+
 SocialTab < UIButton
   font: Verdana Bold-11px
   color: #c0c0c0

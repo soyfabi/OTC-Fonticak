@@ -225,7 +225,7 @@ end
 
 local function buildPlayerDescriptionRows(descriptions)
     local cyclopedia = modules.game_cyclopedia and modules.game_cyclopedia.Cyclopedia
-    local level, vocation, outfit
+    local level, vocation, outfit, guild
     local preyRows = {}
     for _, desc in ipairs(descriptions or {}) do
         local key, value = getPlayerInspectDescriptionPair(desc)
@@ -234,13 +234,15 @@ local function buildPlayerDescriptionRows(descriptions)
                 level = value
             elseif key == "Vocation" or key:match("^Vocation:?%s*$") then
                 vocation = value
+            elseif key == "Guild" then
+                guild = value
             elseif key == "Outfit" or key:match("^Outfit:?%s*$") then
                 outfit = value
             elseif key:match("^Active Prey ") then
                 local serverSlot = tonumber(key:match("Active Prey (%d+)"))
                 preyRows[#preyRows + 1] = {
                     order = serverSlot or 0,
-                    slot = serverSlot and serverSlot - 1 or 0,
+                    slot = serverSlot or 0,
                     value = value
                 }
             end
@@ -254,6 +256,7 @@ local function buildPlayerDescriptionRows(descriptions)
     if vocation and vocation ~= "" then
         rows[#rows + 1] = { tr("Vocation"), vocation }
     end
+    if guild then rows[#rows + 1] = { tr("Guild"), guild } end
     for _, prey in ipairs(preyRows) do
         rows[#rows + 1] = { tr("Active Prey %d", prey.slot), prey.value }
     end
@@ -394,7 +397,11 @@ local function renderCharacterPlayerDetails()
         inspectLabel:setText(tr("You are inspecting:") .. " " .. (characterInspectData.playerName or ""))
     end
     hideCharacterInspectImbuements()
-    renderCharacterDetailRows(buildPlayerDescriptionRows(characterPlayerDescriptions))
+    local rows = buildPlayerDescriptionRows(characterPlayerDescriptions)
+    if characterInspectData.social and #rows == 0 then
+        rows[1] = {tr("Equipment"), tr("Select an item to view its attributes.")}
+    end
+    renderCharacterDetailRows(rows)
 end
 
 local function clearCharacterInventorySelection()
@@ -445,9 +452,6 @@ local function applyCharacterOutfitPreview(spriteWidget)
     if not spriteWidget or spriteWidget:isDestroyed() then return end
     spriteWidget:setSize({ height = 192, width = 192 })
     spriteWidget:setCenter(true)
-    spriteWidget:setFixedCreatureSize(true)
-    spriteWidget:setBaseScale(true)
-    spriteWidget:setIgnoreDisplacementShift(true)
 end
 
 local function setCharacterInspectionOutfit(outfit)
@@ -575,6 +579,8 @@ local function populateCharacterInspect(data)
             end
         end
     end
+    local wheel = tibiaInspectCharacter:recursiveGetChildById("wheelButton")
+    if wheel then wheel:setVisible(not data.social or isCharacterSelfInspect()) end
     setCharacterInspectionOutfit(data.outfit)
     applyCharacterOutfitWidget()
     clearInspectEquipmentSlots()
@@ -587,6 +593,7 @@ local function populateCharacterInspect(data)
     tibiaInspectCharacter:setText(tr("Inspect Character %s", playerName))
     local characterButton = tibiaInspectCharacter:recursiveGetChildById("characterButton")
     if characterButton then
+        characterButton:setVisible(characterInspectionOutfit ~= nil)
         characterButton.state = 1
         characterButton:setIcon("/game_cyclopedia/images/icon-playerdetails")
         characterButton:setTooltip(tr("Show character outfit"))
@@ -748,6 +755,21 @@ function showCharacter(data)
     end
     tibiaInspectCharacter:raise()
     tibiaInspectCharacter:focus()
+end
+
+function showSocialCharacter(data)
+    for _, entry in ipairs(data.inventoryItems or {}) do
+        local item = Item.create(entry.id)
+        if item then
+            item:setCount(entry.count or 1)
+            item:setTier(entry.tier or 0)
+            entry.item = item
+        end
+    end
+    hideCharacter()
+    data.social = true
+    setInspectTargetId(data.creatureId)
+    showCharacter(data)
 end
 
 local function onParseCyclopediaCharacterInspection(data)

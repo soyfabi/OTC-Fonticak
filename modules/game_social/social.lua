@@ -27,6 +27,17 @@ local function request(action, ...)
     protocol:send(msg)
 end
 
+function setAllowInspect(enabled)
+    request('allowInspect', enabled and '1' or '0')
+end
+
+local pendingInspect
+function inspect(name)
+    if not name or name == '' then return end
+    pendingInspect = name:lower()
+    request('inspect', name)
+end
+
 local function refresh()
     if current <= 2 then
         request('teams', state.catalogue and 'list' or 'catalogue')
@@ -42,6 +53,18 @@ local function refresh()
 end
 
 local function receive(_, _, data)
+    -- Map and battle list requests also work before Social opens.
+    if data.inspection or data.action == 'inspect' then
+        local name = data.inspection and data.inspection.playerName or data.query
+        if not name or name:lower() ~= pendingInspect then return end
+        pendingInspect = nil
+        if data.error then
+            displayErrorBox(tr('Inspect'), data.error)
+        else
+            modules.game_inspect.showSocialCharacter(data.inspection)
+        end
+        return
+    end
     if not window then return end
     if data.profile or data.action == 'search' then
         if current ~= 5 or not window:isVisible() then return end
@@ -476,8 +499,9 @@ local function assembleTeam(page)
     }
     local statusNames = { 'Accepted', 'Invited', 'Pending', 'Rejected' }
     for i, clip in ipairs(symbols) do
-        local x = 120 + clip.x
-        counters[i] = label(team, '0', x - 19, 75, 16, AlignRight)
+        local x = 140 + clip.x
+        local width = i == 1 and 46 or 16
+        counters[i] = label(team, '0', x - width - 3, 75, width, AlignRight)
         local icon = place(team, 'UIWidget', x, 59 + clip.y, clip.width, clip.height)
         icon:setImageSource('/modules/game_social/team-status')
         icon:setImageClip(clip)
@@ -552,10 +576,11 @@ local function assembleTeam(page)
             members.add({member.name, member.level, member.vocation, status}, options, function(row)
                 row:setHeight(17)
                 row:setChecked(true)
-                local name = label(row, member.name, 3, 0, 132)
+                local name = label(row, member.name, 3, 0, status == 'Leader' and 124 or 132)
                 if status == 'Leader' then
-                    local mark = label(row, 'L', math.min(128, name:getTextSize().width + 5), 0, 10)
-                    mark:setColor('#35df35')
+                    local x = math.min(128, name:getTextSize().width + 3)
+                    local mark = place(row, 'SocialLeader', x, 1, 10, 14)
+                    mark.tooltipAboveCursor = true
                 end
                 label(row, tostring(member.level), 142, 0, 46, AlignRight)
                 label(row, member.vocation, 193, 0, 76)
@@ -574,6 +599,9 @@ local function assembleTeam(page)
         end
         for name, field in pairs(composition) do field:setText((counts[name] or 0) .. ' x ' .. name) end
         for i, field in ipairs(counters) do field:setText(tostring(totals[i])) end
+        if listed and (not listed.autoSize or not listed.autoSlots) then
+            counters[1]:setText(totals[1] .. '/' .. listed.size)
+        end
     end
 
 end
@@ -613,6 +641,9 @@ local function friends(page)
         for _, person in ipairs(state.contacts or {}) do
             if person.state == 'friends' and (filter == 0 or person.group == filter) then
                 local options = {}
+                if person.canInspect then
+                    options[#options+1] = {'Inspect', function() inspect(person.name) end}
+                end
                 for i, name in ipairs(friendGroups) do
                     if i ~= person.group then table.insert(options, {'Move to ' .. name, link(person, 'group', i)}) end
                 end
@@ -672,10 +703,10 @@ local function characterSearch(page)
             0, 70, 721, AlignCenter)
         if p.characters then label(result, 'Characters on this world: ' .. p.characters, 0, 96, 721, AlignCenter) end
         if p.badges then label(result, table.concat(p.badges, '   '), 0, 120, 721, AlignCenter) end
-        if p.equipment then
-            for i, item in ipairs(p.equipment) do
-                label(result, item, 85 + (i-1)%2 * 275, 155 + math.floor((i-1)/2)*21, 270, AlignCenter)
-            end
+        if p.canInspect then
+            local button = place(result, 'SocialButton', 310, 155, 100, 22)
+            button:setText('Inspect')
+            button.onClick = function() inspect(p.name) end
         end
         if not p.self then
             local action = place(result, 'SocialButton', 242, 301, 120, 22)
@@ -741,7 +772,7 @@ local function friendsConfig(page)
         for j, text in ipairs({ 'Show Character Info', 'Show Account Info', 'Allow Inspect' }) do
             local box = check(frame, text, 9, 22 + (j - 1) * 18, 180, false)
             box.onCheckChange = changed
-            box:setTooltip(({'Level, vocation and displayed badges', 'Character count on this world', 'Equipped item names while online'})[j])
+            box:setTooltip(({'Level, vocation and displayed badges', 'Character count on this world', 'View equipped items and their attributes while online'})[j])
             boxes[#boxes + 1] = box
         end
     end
@@ -808,6 +839,7 @@ local function createWindow()
 end
 
 local function onGameStart()
+    setAllowInspect(modules.client_options.getOption('allowInspect') == true)
     if socialButton or not modules.game_mainpanel or not modules.game_mainpanel.addToggleButton then
         return
     end
@@ -827,6 +859,7 @@ local function onGameStart()
 end
 
 local function onGameEnd()
+    pendingInspect = nil
     cancelSearch()
     searchError = nil
     if privacyEvent then removeEvent(privacyEvent) end
