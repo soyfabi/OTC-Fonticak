@@ -339,6 +339,7 @@ local function selectTab(index)
         end
         if page then page:setVisible(active) end
     end
+    window.tabs:setWidth(x + 1)
     window.refreshButton:setVisible(index == 1)
 end
 

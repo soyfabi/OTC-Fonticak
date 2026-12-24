@@ -128,7 +128,7 @@ NewMainWindow
     anchors.top: parent.top
     margin-left: 15
     margin-top: 29
-    size: 721 36
+    height: 36
 
     UIWidget
       anchors.fill: parent
@@ -147,15 +147,15 @@ NewMainWindow
     size: 721 420
 
   HorizontalSeparator
-    anchors.left: tabs.left
-    anchors.right: tabs.right
+    anchors.left: content.left
+    anchors.right: content.right
     anchors.top: content.bottom
     margin-top: 5
 
   SocialButton
     id: closeButton
     text: Close
-    anchors.right: tabs.right
+    anchors.right: content.right
     anchors.bottom: parent.bottom
     margin-bottom: 16
     @onClick: modules.game_social.hide()
