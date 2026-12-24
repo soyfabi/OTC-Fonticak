@@ -62,6 +62,7 @@ local function receive(_, _, data)
         return
     end
     for key, value in pairs(data) do state[key] = value end
+    if data.teams then state.updated = data.updated end
     if data.privacy == privacyDraft and not privacyEvent then privacyDraft = nil end
     if data.changed and current == 5 and window:isVisible() then
         state.profile = nil
@@ -132,8 +133,7 @@ end
 
 local function search(parent, x, y, width, changed, character)
     local size = character and 20 or 18
-    local edit = place(parent, 'TextQtEdit', x, y, width, size + 2, 'search')
-    edit:setPaddingRight(22)
+    local edit = place(parent, 'SocialSearchEdit', x, y, width, size + 2, 'search')
     local hint = label(parent, 'Type to search', x + 5, y + (character and 3 or 2), width - 28)
     hint:setColor('#727272')
     local clear = place(parent, character and 'SocialSearchClear' or 'SocialClear',
@@ -151,7 +151,7 @@ local function search(parent, x, y, width, changed, character)
 end
 
 local function check(parent, text, x, y, width, checked)
-    local box = place(parent, 'SocialCheck', x, y, width, 12)
+    local box = place(parent, 'SocialCheck', x, y - 1, width, 15)
     box:setText(text)
     box:setChecked(checked)
     return box
@@ -187,9 +187,9 @@ end
 local function startTime(parent, x, y, joining)
     label(parent, 'Start Time:', 2, y - 1, x - 7, AlignRight)
     local group = radioGroup()
-    local now = place(parent, 'SocialRadio', x, y, 112, 12, 'immediate')
+    local now = place(parent, 'SocialRadio', x, y - 1, 112, 15, 'immediate')
     now:setText('Immediately')
-    local later = place(parent, 'SocialRadio', x, y + 18, 12, 12, 'scheduled')
+    local later = place(parent, 'SocialRadio', x, y + 17, 12, 15, 'scheduled')
     group:addWidget(now)
     group:addWidget(later)
     local hours, minutes = { '--' }, { '--' }
@@ -226,6 +226,11 @@ local function startTime(parent, x, y, joining)
     minute.onOptionChange = updateTime
     group.onSelectionChange = updateTime
     group:selectWidget(joining and later or now)
+    return function(time)
+        group:selectWidget(time == 0 and now or later)
+        hour:setCurrentOption(time == 0 and '--' or os.date('%H', time))
+        minute:setCurrentOption(time == 0 and '--' or os.date('%M', time))
+    end
 end
 
 local function list(parent, y, width, height, columns, message)
@@ -254,15 +259,19 @@ local function list(parent, y, width, height, columns, message)
         scrollbar:setValue(0)
         if frame.empty then frame.empty:show() end
     end
-    frame.add = function(values, options)
+    frame.add = function(values, options, drawRow)
         if frame.empty then frame.empty:hide() end
         local row = g_ui.createWidget('SocialActivity', rows)
         row:setHeight(20)
-        local offset = 0
-        for i, col in ipairs(columns) do
-            local w = col[2] or width - offset - 14
-            label(row, tostring(values[i] or ''), offset + 3, 2, w - 4)
-            offset = offset + w
+        if drawRow then
+            drawRow(row)
+        else
+            local offset = 0
+            for i, col in ipairs(columns) do
+                local w = col[2] or width - offset - 14
+                label(row, tostring(values[i] or ''), offset + 3, 2, w - 4)
+                offset = offset + w
+            end
         end
         row:setTooltip(table.concat(values, '  '))
         if options and #options > 0 then
@@ -352,8 +361,8 @@ local function joinTeam(page)
 end
 
 local function activityPicker(parent)
-    local types = choices(parent, 'Activity Type:', activities, 102, 185, true)
-    local frame = place(parent, 'SocialList', 7, 243, 344, 127)
+    local types = choices(parent, 'Activity Type:', activities, 102, 5, true)
+    local frame = place(parent, 'SocialList', 7, 63, 344, 127)
     local rows = place(frame, 'SocialScroll', 1, 1, 330, 125)
     local bar = place(frame, 'VerticalScrollBar', 331, 1, 12, 125)
     bar:setDefaultScroll()
@@ -389,8 +398,8 @@ local function activityPicker(parent)
         end
         bar:setValue(0)
     end
-    label(parent, 'Search:', 8, 220, 89, AlignRight)
-    search(parent, 102, 218, 249, filter)
+    label(parent, 'Search:', 8, 40, 89, AlignRight)
+    search(parent, 102, 38, 249, filter)
     for _, box in pairs(types) do box.onCheckChange = filter end
     local loaded = false
     return function(catalogue)
@@ -410,6 +419,7 @@ local function assembleTeam(page)
     label(settings, '-', 153, 22, 8, AlignCenter)
     number(settings, 'maximumLevel', 162, 22)
     place(settings, 'SocialSharedExperience', 217, 22, 16, 16, 'sharedExperience')
+    settings.sharedExperience.tooltipAboveCursor = true
     settings.sharedExperience.onClick = function()
         local level = g_game.getLocalPlayer():getLevel()
         settings.minimumLevel:setText(tostring(math.ceil(level * 2 / 3)))
@@ -421,12 +431,34 @@ local function assembleTeam(page)
     label(settings, 'Free Slots:', 2, 117, 95, AlignRight)
     number(settings, 'freeSlots', 102, 116)
     place(settings, 'HorizontalSeparator', 7, 138, 344, 2)
-    startTime(settings, 102, 146, false)
-    local populate = activityPicker(settings)
-    local party = check(settings, 'Accept current party members to team', 7, 375, 341, false)
-    local start = place(settings, 'SocialButton', 223, 393, 128, 20)
+    local setStartTime = startTime(settings, 102, 146, false)
+    local picker = place(settings, 'Panel', 0, 180, 358, 240)
+    local populate = activityPicker(picker)
+    local party = check(picker, 'Accept current party members to team', 7, 195, 341, false)
+    local start = place(picker, 'SocialButton', 223, 213, 128, 20)
     start:setText('Start Assembling Team')
     start:disable()
+
+    local management = place(settings, 'Panel', 0, 180, 358, 96)
+    label(management, 'Activity:', 2, 5, 95, AlignRight)
+    local activity = label(management, '', 102, 5, 249)
+    local update = place(management, 'SocialButton', 223, 23, 128, 20)
+    update:setText('Update Team Settings')
+    local unlist = place(management, 'SocialButton', 223, 48, 128, 20)
+    unlist:setText('Unlist Team')
+    unlist.onClick = function() request('leave') end
+    local info = section(page, 'Info', 0, 287, 358, 133)
+    local lines = {
+        'Teams will be automatically unlisted:',
+        '\149 when the team leader is offline',
+        '\149 30 minutes after start time (not for Immediately)',
+        '',
+        "The team's size will be automatically adjusted if the",
+        'number of currently accepted team members plus',
+        'the number of free spots exceeds the entered team',
+        'size.'
+    }
+    for i, line in ipairs(lines) do label(info, line, 7, 19 + (i - 1) * 13, 344) end
 
     local team = section(page, 'Team', 363, 0, 358, 420)
     local composition, counters = {}, {}
@@ -442,41 +474,74 @@ local function assembleTeam(page)
         { x = 86,  y = 17, width = 9,  height = 13 },
         { x = 114, y = 19, width = 12, height = 9 }
     }
+    local statusNames = { 'Accepted', 'Invited', 'Pending', 'Rejected' }
     for i, clip in ipairs(symbols) do
         local x = 120 + clip.x
         counters[i] = label(team, '0', x - 19, 75, 16, AlignRight)
         local icon = place(team, 'UIWidget', x, 59 + clip.y, clip.width, clip.height)
         icon:setImageSource('/modules/game_social/team-status')
         icon:setImageClip(clip)
+        icon:setTooltip(tr(statusNames[i]))
+        icon.tooltipAboveCursor = true
     end
     local members = list(team, 94, 344, 319, {
-        { 'Name', 126 }, { 'Level', 50 }, { 'Vocation', 80 }, { 'Status' }
+        { 'Name', 140 }, { 'Level', 50 }, { 'Vocation', 80 }, { 'Status' }
     }, 'No team members yet.\nStart to assemble a team!')
     members:setMarginLeft(7)
 
-    start.onClick = function()
-        if state.owner then return request('leave') end
-        local row = settings.selectedActivity
-        if not row then return displayErrorBox('Social', 'Select an activity.') end
+    local listed
+    local function submit()
+        local row = picker.selectedActivity
+        if not listed and not row then return displayErrorBox('Social', 'Select an activity.') end
         local time = startTimestamp(settings)
         if not time then return displayErrorBox('Social', 'Select a start time.') end
-        local size = tonumber(settings.teamSize:getText()) or 0
+        if listed and listed.time > 0 and settings.scheduled:isChecked()
+            and os.date('%H:%M', listed.time) == os.date('%H:%M', time) then time = listed.time end
         local mask = bits(vocations, roles)
-        request('create', size, tonumber(settings.freeSlots:getText()) or size - 1,
+        request(listed and 'update' or 'create', settings.teamSize:getText(), settings.freeSlots:getText(),
             tonumber(settings.minimumLevel:getText()) or 1, tonumber(settings.maximumLevel:getText()) or 99999,
-            mask == '00000' and '11111' or mask, row.kind, row.index, time, party:isChecked() and 1 or 0)
+            mask == '00000' and '11111' or mask, row and row.kind or '', row and row.index or '', time,
+            party:isChecked() and 1 or 0)
     end
+    start.onClick = submit
+    update.onClick = submit
+    -- The server marks an application Accepted when it sends the party invitation.
+    local statusIndex = { Leader = 1, Party = 1, Joined = 1, Accepted = 2, Invited = 2, Pending = 3, Rejected = 4 }
     render[2] = function()
         if state.catalogue then populate(state.catalogue) end
         start:setEnabled(state.teams ~= nil)
-        start:setText(state.owner and 'Stop Assembling' or 'Start Assembling Team')
+        local previous = listed
+        listed = nil
+        for _, t in ipairs(state.teams or {}) do
+            if t.status == 'Leader' then listed = t break end
+        end
+        picker:setVisible(not listed)
+        management:setVisible(listed ~= nil)
+        info:setVisible(listed ~= nil)
+        settings:setHeight(listed and 282 or 420)
+        window.refreshButton:setVisible(not listed)
+        if listed then
+            activity:setText(listed.kind .. ': ' .. listed.activity)
+            -- Incoming applications must not overwrite edits in progress.
+            if not previous or state.updated then
+                settings.minimumLevel:setText(tostring(listed.min))
+                settings.maximumLevel:setText(tostring(listed.max))
+                settings.teamSize:setText(listed.autoSize and '' or tostring(listed.size))
+                settings.freeSlots:setText(listed.autoSlots and '' or tostring(listed.free))
+                for i, name in ipairs(vocations) do roles[name]:setChecked(listed.mask:sub(i,i) == '1') end
+                setStartTime(listed.time)
+                state.updated = nil
+            elseif not listed.autoSlots and settings.freeSlots:getText() == tostring(previous.free) then
+                settings.freeSlots:setText(tostring(listed.free))
+            end
+        end
         members.clear()
         local counts, totals = {}, {0, 0, 0, 0}
         for _, member in ipairs(state.members or {}) do
             local status = member.status
-            local index = status == 'Leader' and 2 or status == 'Pending' and 3 or 1
-            totals[index] = totals[index] + 1
-            if status ~= 'Pending' then counts[member.vocation] = (counts[member.vocation] or 0) + 1 end
+            local index = statusIndex[status]
+            if index then totals[index] = totals[index] + 1 end
+            if index == 1 or index == 2 then counts[member.vocation] = (counts[member.vocation] or 0) + 1 end
             local options = {}
             if status == 'Pending' then
                 options = {
@@ -484,7 +549,28 @@ local function assembleTeam(page)
                     {'Decline', function() request('decide', member.id, 'decline') end}
                 }
             end
-            members.add({member.name, member.level, member.vocation, status}, options)
+            members.add({member.name, member.level, member.vocation, status}, options, function(row)
+                row:setHeight(17)
+                row:setChecked(true)
+                local name = label(row, member.name, 3, 0, 132)
+                if status == 'Leader' then
+                    local mark = label(row, 'L', math.min(128, name:getTextSize().width + 5), 0, 10)
+                    mark:setColor('#35df35')
+                end
+                label(row, tostring(member.level), 142, 0, 46, AlignRight)
+                label(row, member.vocation, 193, 0, 76)
+                for _, x in ipairs({139,189,269}) do
+                    place(row, 'UIWidget', x, 0, 1, 17):setBackgroundColor('#292929')
+                end
+                local clip = symbols[index]
+                if clip then
+                    local icon = place(row, 'UIWidget', 300 - math.floor(clip.width / 2),
+                        8 - math.floor(clip.height / 2), clip.width, clip.height)
+                    icon:setImageSource('/modules/game_social/team-status')
+                    icon:setImageClip(clip)
+                    icon:setPhantom(true)
+                end
+            end)
         end
         for name, field in pairs(composition) do field:setText((counts[name] or 0) .. ' x ' .. name) end
         for i, field in ipairs(counters) do field:setText(tostring(totals[i])) end
@@ -500,7 +586,7 @@ local function filterList(page, options, columns)
     for _, option in ipairs(options) do width = width + option[2] end
     local x = math.floor((721 - width) / 2)
     for i, option in ipairs(options) do
-        local radio = place(frame, 'SocialRadio', x, 12, option[2], 12, 'filter' .. i)
+        local radio = place(frame, 'SocialRadio', x, 11, option[2], 15, 'filter' .. i)
         radio.index, radio.title = i, option[1]
         radios[i] = radio
         radio:setText(option[1])

@@ -44,7 +44,7 @@ SocialSharedExperience < UIWidget
   image-source: /images/ui/button-grey-up
   image-border: 1
   focusable: false
-  !tooltip: tr('Shared Experience')
+  !tooltip: tr('Set level range to allow sharing XP. Your level is right in the middle of this range.')
 
   UIWidget
     anchors.centerIn: parent
@@ -79,6 +79,7 @@ SocialTab < UIButton
 SocialCheck < CheckBox
   font: Verdana Bold-11px
   color: #c0c0c0
+  image-rect: 0 1 12 12
   text-offset: 16 0
   opacity: 1
   $disabled:
@@ -87,7 +88,13 @@ SocialCheck < CheckBox
 SocialRadio < CheckBoxCircle
   font: Verdana Bold-11px
   color: #c0c0c0
+  image-rect: 0 1 12 12
   text-offset: 17 0
+
+SocialSearchEdit < TextQtEdit
+  text-align: left
+  text-offset: 0 0
+  padding: 0 22 0 5
 
 SocialClear < UIButton
   image-source: /images/ui/button-clear-18x18-up
