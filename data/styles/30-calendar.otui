@@ -35,11 +35,12 @@ CalendarEvent < UIWidget
   height: 14
   anchors.left: parent.left
   anchors.right: parent.right
-  margin-top: 4
+  margin-top: 1
 
   Label
     id: text
-    text-alignt: left
+    color: #c0c0c0
+    text-align: left
     text-offset: 2 0
     anchors.fill: parent
     opacity: 0.85
@@ -108,11 +109,11 @@ CalendarDay < UICalendar
 
     Label
       id: day
-      anchors:top: parent.top
+      anchors.top: parent.top
       anchors.left: parent.left
       height: 15
       text-align: topleft
-      text-offset: 5 3
+      text-offset: 3 1
       opacity: 0.75
       phantom: true
 
@@ -147,7 +148,7 @@ CalendarDay < UICalendar
     margin-left: 2
     margin-right: 1
     margin-bottom: 1
-    margin-top: 3
+    margin-top: 0
     anchors.left: parent.left
     anchors.right: parent.right
     anchors.bottom: parent.bottom
@@ -157,8 +158,9 @@ CalendarDay < UICalendar
 
 CalendarTopMark < UICalendar
   height: 14
-  text-align: top
-  text-offset: 0 -2
+  text-align: center
+  color: #c0c0c0
+  text-offset: 0 0
   background-color: #363636ff
 
   UIWidget
@@ -199,7 +201,7 @@ CalendarTopMark < UICalendar
 CalendarWeekDays < UICalendar
   anchors.top: parent.top
   anchors.left: parent.left
-  height: 433
+  height: 426
 
   CalendarTopMark
     id: week

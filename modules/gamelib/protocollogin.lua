@@ -11,6 +11,7 @@ LoginServerSessionKey = 40
 LoginServerCharacterList = 100
 LoginServerExtendedCharacterList = 101
 LoginServerBoostedInfo = 0xA1
+LoginServerEventSchedule = 0xA4
 
 FONTICAK_LOGIN_BOOSTED_REQUEST = '__fonticak_boosted_v1__'
 
@@ -106,6 +107,9 @@ function ProtocolLogin:sendLoginPacket()
         local xteaKey = self:getXteaKey()
         local signature = g_crypt.generateFonticakSignature(g_game.getOs(), g_game.getProtocolVersion(), xteaKey[1], xteaKey[2], xteaKey[3], xteaKey[4], 0, 0)
         msg:addU32(signature)
+        if self.accountName == '' and self.accountPassword == FONTICAK_LOGIN_BOOSTED_REQUEST then
+            msg:addU32(0x31545645) -- "EVT1" on the wire
+        end
     end
 
     local paddingBytes = g_crypt.rsaGetSize() - (msg:getMessageSize() - offset)
@@ -203,6 +207,22 @@ function ProtocolLogin:onRecv(msg)
             self:parseSessionKey(msg)
         elseif opcode == LoginServerBoostedInfo then
             self:parseBoostedLoginInfo(msg)
+        elseif opcode == LoginServerEventSchedule then
+            local clock = msg:getU32()
+            local showBoosted = msg:getU8() == 1
+            local events = {}
+            while msg:getU8() == 1 do
+                if #events >= 96 then
+                    self:disconnect()
+                    return
+                end
+                events[#events + 1] = {
+                    startdate = msg:getString(), enddate = msg:getString(),
+                    name = msg:getString(), description = msg:getString(),
+                    color = msg:getString(), displaypriority = msg:getU8()
+                }
+            end
+            signalcall(self.onEventSchedule, self, clock, events, showBoosted)
         else
             self:parseOpcode(opcode, msg)
         end

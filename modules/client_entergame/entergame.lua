@@ -1212,7 +1212,29 @@ function EnterGame.showPanels()
 	modules.client_topmenu.show()
 end
 
+local scheduleLogin
+local lastScheduleRequest
+
+function EnterGame.requestSchedule()
+	if g_game.isOnline() or not Servers_init or (Services and Services.status) then return end
+	local host, server = next(Servers_init)
+	if not server or tonumber(server.protocol) ~= 860 or g_game.getClientVersion() ~= 860 then return end
+	local now = g_clock.millis()
+	if lastScheduleRequest and now - lastScheduleRequest < 10000 then return end
+	lastScheduleRequest = now
+	if scheduleLogin then scheduleLogin:cancelLogin() end
+	scheduleLogin = ProtocolLogin.create()
+	scheduleLogin.onEventSchedule = function(protocol, clock, events, boosted)
+		if scheduleLogin == protocol then
+			modules.client_bottommenu.setServerSchedule(clock, events, boosted)
+		end
+	end
+	g_game.chooseRsa(host)
+	scheduleLogin:fetchBoosted(host, tonumber(server.port) or 7171)
+end
+
 function EnterGame.loadStartupData()
+	EnterGame.requestSchedule()
 	if Services and Services.status and g_modules.getModule("client_bottommenu"):isLoaded() then
 		EnterGame.postCacheInfo()
 		EnterGame.postEventScheduler()
@@ -1226,6 +1248,10 @@ function EnterGame.firstShow()
 end
 
 function EnterGame.terminate()
+	if scheduleLogin then
+		scheduleLogin:cancelLogin()
+		scheduleLogin = nil
+	end
 	Keybind.delete("Misc.", "Change Character")
 
 	if recordingsPanel then
@@ -1377,8 +1403,7 @@ function EnterGame.postEventScheduler()
 			return
 		end
 
-		modules.client_bottommenu.setEventsSchedulerTimestamp(response.lastupdatetimestamp)
-		modules.client_bottommenu.setEventsSchedulerCalender(response.eventlist)
+		modules.client_bottommenu.setServerSchedule(nil, response.eventlist, false)
 	end
 
 	HTTP.post(Services.status, json.encode({
