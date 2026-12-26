@@ -486,7 +486,11 @@ function BountyTask:fillSlotPanel(panel, data, selected)
 	end
 
 	if expL then
-		expL:setText(TaskBoard:formatNumberWithCommas(data.experiencePoints or 0))
+		local xp = tonumber(data.experiencePoints) or 0
+		-- This field is U16. The server logs the exact reward above the wire limit.
+		local capped = xp == 65535
+		expL:setText(TaskBoard:formatNumberWithCommas(xp) .. (capped and "+" or ""))
+		expL:setTooltip(capped and tr("At least 65,535 XP. If the reward is higher,\ncheck the Server Log for the exact amount.") or "")
 	end
 
 	if bpL then

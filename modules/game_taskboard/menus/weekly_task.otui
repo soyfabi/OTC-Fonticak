@@ -288,7 +288,9 @@ WeeklyPanel < Panel
         margin-right: 20
         image-source: /images/icons/show_gui_help_grey
         size: 12 12
-        !tooltip: tr('Hunting Task Points:\n\n 0 * 110     (from Kill Tasks)\n+ 0 *  75     (from Delivery Tasks)\n----------------------------------\n*     1    (from completing Tasks)\n=     0    Hunting Task Points')
+        id: huntingPointsInfo
+        phantom: false
+        !tooltip: tr('Hunting Task Points')
    
       UIWidget
         anchors.top: parent.top
@@ -297,7 +299,9 @@ WeeklyPanel < Panel
         margin-right: 20
         image-source: /images/icons/show_gui_help_grey
         size: 12 12
-        !tooltip: tr('You receive 1 Soulseal for each completed task. Soulseals can be used in the Soulpit. Click the obelisk there, then your character to open a menu where you can select a creature you want to challenge on your own.')
+        id: soulSealsInfo
+        phantom: false
+        !tooltip: tr('Soulseals')
 
       Panel
         id: soulSealsPoints

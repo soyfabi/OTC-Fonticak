@@ -551,6 +551,8 @@ local function cancelDeliveryNameCatalogRefresh()
 	end
 end
 
+local buildDeliverySlots
+
 local function scheduleDeliverySlotsRefreshAfterCatalog()
 	if deliveryNameCatalogRefreshEvent then
 		return
@@ -1051,7 +1053,7 @@ local function cancelWeeklyKillProgressRefresh()
 	end
 end
 
-local function buildDeliverySlots(weeklyTasks)
+buildDeliverySlots = function(weeklyTasks)
 	local deliverySlotsList = getDeliverySlotsList()
 
 	if not deliverySlotsList then
@@ -1181,6 +1183,22 @@ local function buildBarProgress(weeklyTasks)
 	progressBar:setTooltip(tr("Weekly Progress: %d / %d tasks", total, PROGRESS_BAR_TOTAL_TASKS))
 end
 
+-- Rates aren't sent to the client. Only show the standard breakdown when it
+-- agrees with the actual weekly reward, including previously saved rewards.
+local killPointsByDifficulty = { [0] = 25, [1] = 50, [2] = 100, [3] = 110 }
+local function pointsTooltip(tasks, total)
+	local kills, deliveries = tasks.kill or 0, tasks.delivery or 0
+	local count = kills + deliveries
+	local multiplier = count >= 17 and 8 or count >= 13 and 5 or count >= 9 and 3 or count >= 5 and 2 or 1
+	local killPoints = killPointsByDifficulty[tasks.unlockedDifficulties]
+	local breakdown = tr("%d Kill Tasks and %d Delivery Tasks", kills, deliveries)
+	if killPoints and (kills * killPoints + deliveries * 75) * multiplier == total then
+		breakdown = tr("%d Kill Tasks x %d points\n%d Delivery Tasks x 75 points\nReward multiplier x %d",
+			kills, killPoints, deliveries, multiplier)
+	end
+	return breakdown .. "\n" .. tr("Total: %s Hunting Task Points", TaskBoard:formatNumberWithCommas(total))
+end
+
 local function buildRewards(weeklyTasks)
 	local huntingPoints = weeklyTasks.totalPoints or 0
 	local soulSealsPoints = weeklyTasks.totalTasksCompleted or 0
@@ -1196,6 +1214,21 @@ local function buildRewards(weeklyTasks)
 
 		if soulSealsPointsLabel then
 			soulSealsPointsLabel:setText(soulSealsPoints)
+		end
+
+		local pointsInfo = TaskBoard.weeklyPanel:recursiveGetChildById("huntingPointsInfo")
+		if pointsInfo then
+			pointsInfo:setTooltip(pointsTooltip(weeklyTasks, huntingPoints))
+		end
+
+		local sealsInfo = TaskBoard.weeklyPanel:recursiveGetChildById("soulSealsInfo")
+		if sealsInfo then
+			local count = (weeklyTasks.kill or 0) + (weeklyTasks.delivery or 0)
+			local text = tr("Completed tasks: %d\nSoulseals earned: %s", count, TaskBoard:formatNumberWithCommas(soulSealsPoints))
+			if count > 0 and count == soulSealsPoints then
+				text = text .. "\n" .. tr("You receive 1 Soulseal per completed task.")
+			end
+			sealsInfo:setTooltip(text .. "\n\n" .. tr("Use Soulseals in the Soulpit. Click the obelisk, then\nyour character to choose a creature to challenge."))
 		end
 	end
 
