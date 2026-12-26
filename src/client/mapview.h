@@ -265,6 +265,8 @@ private:
 
     Rect calcFramebufferSource(const Size& destSize);
 
+    Point getSpeechAnchor(const Position& position, const Rect& viewport) const;
+
     Point transformPositionTo2D(const Position& position) const {
         return transformPositionTo2D(position, m_posInfo.camera);
     }

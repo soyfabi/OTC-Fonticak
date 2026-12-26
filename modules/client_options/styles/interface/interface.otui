@@ -122,7 +122,7 @@ UIWidget
     OptionCheckBoxMarked
       id: showBlessingInventoryHighlight
       !text: tr('Show Blessing Highlight on Inventory')
-      !tooltip: tr('Highlights equipment slots while Adventurer Blessing is active')
+      !tooltip: tr('Shows a yellow border around equipment slots when the server enables the blessing highlight')
 
   SmallReversedQtPanel
     anchors.left: parent.left

@@ -23,96 +23,194 @@ countWindow = nil
 logoutWindow = nil
 exitWindow = nil
 bottomSplitter = nil
-chatHeightResizeControl = nil
-chatHeightPercentLabel = nil
-
 DEFAULT_BOTTOM_CHAT_MARGIN = 98
-local CHAT_HEIGHT_PERCENT_FADE_MS = 320
-local chatHeightPercentHideEvent = nil
-local chatHeightPercentSplitterDragging = false
+local mapScaleIndicator
+local draggingMapSplitter = false
+local indicatorHideEvent, resizeEvent, initialSizeEvent
+local paneSizes
+-- The icon identifies the pane which absorbs a change in available height.
+local resizeModes = {
+    map = { next = 'chat', image = 'resize_map', clip = '11 28 14 14', tooltip = 'Resize the map and keep the chat height fixed' },
+    chat = { next = 'both', image = 'map_scale', clip = '45 63 14 14', tooltip = 'Resize the chat and keep the map height fixed' },
+    both = { next = 'map', image = 'resize_both', clip = '10 23 14 14', tooltip = 'Resize the map and chat proportionally' }
+}
+local resizeMode = 'map'
 
-function getBottomChatHeightPercent()
-    if not bottomSplitter or bottomSplitter:isDestroyed() then
-        return 100
+local function rememberPaneSizes()
+    if currentViewMode ~= 0 then return end
+    local map = gameMapPanel:getHeight()
+    local chat = gameBottomPanel:getHeight()
+    if map > 0 and chat > 0 then
+        paneSizes = { map = map, chat = chat }
     end
-    local margin = bottomSplitter:getMarginBottom()
-    local minMargin = getBottomSplitterMinMarginBottom()
-    local chatHeight = math.max(CHAT_MIN_HEIGHT, margin - minMargin + CHAT_MIN_HEIGHT)
-    local referenceChatHeight = math.max(CHAT_MIN_HEIGHT, DEFAULT_BOTTOM_CHAT_MARGIN - minMargin + CHAT_MIN_HEIGHT)
-    if referenceChatHeight <= 0 then
-        return 100
-    end
-    return math.floor((chatHeight / referenceChatHeight) * 100 + 0.5)
 end
 
-function updateChatHeightPercentLabel()
-    if not chatHeightPercentLabel or chatHeightPercentLabel:isDestroyed() then
+local function scheduleInitialPaneSizes(mode)
+    if mode ~= 0 then
+        removeEvent(initialSizeEvent)
+        initialSizeEvent = nil
         return
     end
-    chatHeightPercentLabel:setText(string.format('%d%%', getBottomChatHeightPercent()))
-end
+    if paneSizes or initialSizeEvent then return end
 
-local function hideChatHeightPercentPanel()
-    if not chatHeightResizeControl or chatHeightResizeControl:isDestroyed() then
-        return
-    end
-    g_effects.cancelFade(chatHeightResizeControl)
-    g_effects.fadeOut(chatHeightResizeControl, CHAT_HEIGHT_PERCENT_FADE_MS)
-    removeEvent(chatHeightPercentHideEvent)
-    chatHeightPercentHideEvent = scheduleEvent(function()
-        if chatHeightResizeControl and not chatHeightResizeControl:isDestroyed()
-            and chatHeightResizeControl:getOpacity() <= 0.01 then
-            chatHeightResizeControl:setVisible(false)
+    -- Let the sidebar and action bar anchors settle before the first capture.
+    initialSizeEvent = scheduleEvent(function()
+        initialSizeEvent = nil
+        if currentViewMode == 0 and not paneSizes and not draggingMapSplitter then
+            rememberPaneSizes()
         end
-    end, CHAT_HEIGHT_PERCENT_FADE_MS + 40)
+    end, 150)
 end
 
-local function showChatHeightPercentPanel()
-    if not chatHeightResizeControl or chatHeightResizeControl:isDestroyed() then
-        return
-    end
-    removeEvent(chatHeightPercentHideEvent)
-    g_effects.cancelFade(chatHeightResizeControl)
-    updateChatHeightPercentLabel()
-    chatHeightResizeControl:setVisible(true)
-    chatHeightResizeControl:setOpacity(1)
+local function updateResizeIcon()
+    local mode = resizeModes[resizeMode]
+    local button = mapScaleIndicator.resizeIcon
+    button.glyph:setImageSource('/images/ui/actionbar/' .. mode.image)
+    button.glyph:setImageClip(torect(mode.clip))
+    button:setTooltip(tr(mode.tooltip))
 end
 
-local function refreshChatHeightPercentPanelWhileDragging()
-    if not chatHeightPercentSplitterDragging then
-        return
+-- Coalesce anchor changes from the window, stats, cooldowns and action bars.
+-- Keep the original sizes across clamping so expanding restores the selection.
+function schedulePaneResize()
+    if not paneSizes or draggingMapSplitter or currentViewMode ~= 0 or
+        modules.client_options.getOption('dontStretchShrink') then
+        return false
     end
-    if not chatHeightResizeControl or chatHeightResizeControl:isDestroyed() then
-        return
+    if not resizeEvent then
+        resizeEvent = addEvent(function()
+            resizeEvent = nil
+            if not paneSizes or draggingMapSplitter or currentViewMode ~= 0 or
+                modules.client_options.getOption('dontStretchShrink') then return end
+            local chat = gameBottomPanel:getHeight()
+            local available = gameMapPanel:getHeight() + chat
+            local target = paneSizes.chat
+            if resizeMode == 'chat' then
+                target = available - paneSizes.map
+            elseif resizeMode == 'both' then
+                target = math.floor(available * paneSizes.chat / (paneSizes.map + paneSizes.chat) + 0.5)
+            end
+            local margin = bottomSplitter:getMarginBottom()
+            local adjusted = bottomSplitterCanUpdateMargin(bottomSplitter, margin + target - chat)
+            if adjusted ~= margin then
+                bottomSplitter:setMarginBottom(adjusted)
+            end
+        end)
     end
-    g_effects.cancelFade(chatHeightResizeControl)
-    updateChatHeightPercentLabel()
-    if not chatHeightResizeControl:isVisible() then
-        chatHeightResizeControl:setVisible(true)
-    end
-    if chatHeightResizeControl:getOpacity() < 1 then
-        chatHeightResizeControl:setOpacity(1)
-    end
+    return true
 end
 
-local function hookBottomSplitterChatHeightPercent()
-    if not bottomSplitter or bottomSplitter:isDestroyed() then
+local function updateMapScaleLabel()
+    if not mapScaleIndicator or mapScaleIndicator:isDestroyed() or not mapScaleIndicator:isExplicitlyVisible() then
         return
     end
+
+    -- UIMap::updateMapSize reserves a one-pixel border on each side.
+    local rect = gameMapPanel:getPaddingRect()
+    local tiles = gameMapPanel:getVisibleDimension()
+    if tiles.width <= 0 or tiles.height <= 0 or rect.width <= 2 or rect.height <= 2 then
+        return
+    end
+    -- The normal view fits the map inside the panel. MapView crops the
+    -- framebuffer to fill the panel when the aspect ratio is unlocked.
+    local tileWidth = (rect.width - 2) / tiles.width
+    local tileHeight = (rect.height - 2) / tiles.height
+    local tileSize = gameMapPanel:isKeepAspectRatioEnabled() and math.min(tileWidth, tileHeight)
+        or math.max(tileWidth, tileHeight)
+    -- The reference scale is 32 screen pixels per tile, even with HD sprites.
+    local percent = math.floor(tileSize * g_window.getDisplayDensity() * 100 / 32 + 0.5)
+    mapScaleIndicator.percent:setText(string.format('%d%%', percent))
+end
+
+local function positionMapScaleIndicator(mousePos)
+    local left = mousePos.x - bottomSplitter:getX() - mapScaleIndicator:getWidth() / 2
+    mapScaleIndicator:setMarginLeft(math.max(0, math.min(left, bottomSplitter:getWidth() - mapScaleIndicator:getWidth())))
+end
+
+local function keepIndicatorVisible()
+    removeEvent(indicatorHideEvent)
+    indicatorHideEvent = nil
+    g_effects.cancelFade(mapScaleIndicator)
+    mapScaleIndicator:setOpacity(1)
+end
+
+local function dismissIndicatorLater()
+    removeEvent(indicatorHideEvent)
+    indicatorHideEvent = scheduleEvent(function()
+        indicatorHideEvent = nil
+        local button = mapScaleIndicator.resizeIcon
+        if not draggingMapSplitter and not button:isHovered() and not button:isPressed() then
+            button:setPhantom(true)
+            g_effects.fadeOut(mapScaleIndicator, 320, 0, function() mapScaleIndicator:hide() end)
+        end
+    end, 1500)
+end
+
+local function hookMapScaleIndicator()
+    local saved = g_settings.getString('gameWindowResizingMode')
+    resizeMode = resizeModes[saved] and saved or 'map'
+    updateResizeIcon()
+    local button = mapScaleIndicator.resizeIcon
+    button.onHoverChange = function(_, hovered)
+        if hovered then
+            keepIndicatorVisible()
+        elseif not draggingMapSplitter and mapScaleIndicator:isExplicitlyVisible() and not button:isPhantom() then
+            dismissIndicatorLater()
+        end
+    end
+    button.onClick = function()
+        resizeMode = resizeModes[resizeMode].next
+        rememberPaneSizes()
+        updateResizeIcon()
+        g_settings.set('gameWindowResizingMode', resizeMode)
+        g_settings.save()
+        keepIndicatorVisible()
+        dismissIndicatorLater()
+        return true
+    end
+    button.onMouseRelease = function()
+        if not button:isHovered() then dismissIndicatorLater() end
+    end
+    connect(gameMapPanel, {
+        onZoomChange = updateMapScaleLabel,
+        onGeometryChange = function()
+            updateMapScaleLabel()
+            schedulePaneResize()
+        end
+    })
+    connect(gameBottomPanel, { onGeometryChange = function() schedulePaneResize() end })
     bottomSplitter.onMousePress = function(widget, mousePos, mouseButton)
         if mouseButton == MouseLeftButton then
-            chatHeightPercentSplitterDragging = true
-            showChatHeightPercentPanel()
+            draggingMapSplitter = true
+            keepIndicatorVisible()
+            button:setPhantom(false)
+            positionMapScaleIndicator(mousePos)
+            mapScaleIndicator:raise()
+            mapScaleIndicator:show()
+            updateMapScaleLabel()
         end
     end
+    bottomSplitter.onMouseMove = function(widget, mousePos, mouseMoved)
+        if draggingMapSplitter then
+            positionMapScaleIndicator(mousePos)
+        end
+        return UISplitter.onMouseMove(widget, mousePos, mouseMoved)
+    end
     bottomSplitter.onMouseRelease = function(widget, mousePos, mouseButton)
-        if chatHeightPercentSplitterDragging then
-            chatHeightPercentSplitterDragging = false
-            hideChatHeightPercentPanel()
+        if draggingMapSplitter and mouseButton == MouseLeftButton then
+            -- UISplitter queues the last move. Apply it while automatic resizing
+            -- is suspended so the parent layout updates before we read heights.
+            if widget.event and not widget.event:isExecuted() then
+                removeEvent(widget.event)
+                widget.event = nil
+                widget:setMarginBottom(widget.newMargin)
+            end
+            draggingMapSplitter = false
+            positionMapScaleIndicator(mousePos)
+            rememberPaneSizes()
+            dismissIndicatorLater()
         end
-        if UISplitter.onMouseRelease then
-            UISplitter.onMouseRelease(widget, mousePos, mouseButton)
-        end
+        UISplitter.onMouseRelease(widget, mousePos, mouseButton)
     end
 end
 
@@ -198,13 +296,7 @@ function init()
     mouseGrabberWidget.onMouseRelease = onMouseGrabberRelease
 
     bottomSplitter = gameRootPanel:getChildById('bottomSplitter')
-    chatHeightResizeControl = gameRootPanel:getChildById('chatHeightResizeControl')
-    if chatHeightResizeControl then
-        chatHeightPercentLabel = chatHeightResizeControl:getChildById('chatHeightPercentLabel')
-        chatHeightResizeControl:setVisible(false)
-        chatHeightResizeControl:setOpacity(0)
-        chatHeightResizeControl:raise()
-    end
+    mapScaleIndicator = gameRootPanel:getChildById('mapScaleIndicator')
     gameMapPanel = gameRootPanel:getChildById('gameMapPanel')
     gameMainRightPanel = gameRootPanel:getChildById('gameMainRightPanel')
     gameRightPanel = gameRootPanel:getChildById('gameRightPanel')
@@ -280,7 +372,7 @@ function init()
         show()
     end
 
-    hookBottomSplitterChatHeightPercent()
+    hookMapScaleIndicator()
     StatsBar.init()
 end
 
@@ -584,6 +676,14 @@ end
 
 function hide()
     setupViewMode(0)
+    draggingMapSplitter = false
+    paneSizes = nil
+    removeEvent(initialSizeEvent)
+    removeEvent(resizeEvent)
+    removeEvent(indicatorHideEvent)
+    initialSizeEvent, resizeEvent, indicatorHideEvent = nil, nil, nil
+    g_effects.cancelFade(mapScaleIndicator)
+    mapScaleIndicator:hide()
 
     disconnect(g_app, {
         onClose = tryExit
@@ -616,11 +716,6 @@ function load()
         if settings.splitterMarginBottom then
             bottomSplitter:setMarginBottom(settings.splitterMarginBottom)
         end
-    end
-    updateChatHeightPercentLabel()
-    if chatHeightResizeControl and not chatHeightResizeControl:isDestroyed() then
-        chatHeightResizeControl:setVisible(false)
-        chatHeightResizeControl:setOpacity(0)
     end
 end
 
@@ -2558,8 +2653,6 @@ function bottomSplitterOnGeometryChange(splitter)
     if clamped ~= m then
         splitter:setMarginBottom(clamped)
     end
-    updateChatHeightPercentLabel()
-    refreshChatHeightPercentPanelWhileDragging()
 end
 
 function applyBottomSplitterLayoutHeight()
@@ -2575,6 +2668,7 @@ function applyBottomSplitterLayoutHeight()
         bottomSplitter:setMarginBottom(minM)
     end
     bottomSplitterOnGeometryChange(bottomSplitter)
+    schedulePaneResize()
     updateStretchShrink()
 end
 
@@ -2712,6 +2806,8 @@ function nextViewMode()
 end
 
 function setupViewMode(mode)
+    -- show() can request the default view when it is already selected.
+    scheduleInitialPaneSizes(mode)
     if mode == currentViewMode then
         return
     end
@@ -2774,6 +2870,7 @@ function setupViewMode(mode)
     applyMobileMargins()
     currentViewMode = mode
     applyExtendedViewLayout(mode == 2)
+    updateMapScaleLabel()
     if modules.client_topmenu and modules.client_topmenu.updatePingWidgetPosition then
         addEvent(function()
             modules.client_topmenu.updatePingWidgetPosition()

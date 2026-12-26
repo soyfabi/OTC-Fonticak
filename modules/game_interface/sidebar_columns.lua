@@ -664,6 +664,11 @@ function fitMapHeightToAspectRatio()
         return
     end
 
+    -- Once the panes have been sized, respect the selected resize mode.
+    if schedulePaneResize() then
+        return
+    end
+
     if modules.client_options and modules.client_options.getOption('dontStretchShrink') then
         return
     end
