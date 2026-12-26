@@ -161,18 +161,19 @@ local function refreshPingWidgetPosition(cornerOverride)
     PingWidget:raise()
 end
 
-local function hookPingGeometry(widget)
-    if not widget or widget._pingFpsGeometryHook then
+local pingHooks = {}
+local function onPingLayoutChange()
+    refreshPingWidgetPosition()
+end
+
+local function hookPingGeometry(widget, watchZoom)
+    if not widget or pingHooks[widget] then
         return
     end
-    widget._pingFpsGeometryHook = true
-    -- Prefer connect(): onGeometryChange may already be a function or a table of
-    -- handlers from other modules; replacing/calling it as a function breaks.
-    connect(widget, {
-        onGeometryChange = function()
-            refreshPingWidgetPosition()
-        end
-    })
+    local hooks = { onGeometryChange = onPingLayoutChange }
+    if watchZoom then hooks.onZoomChange = onPingLayoutChange end
+    pingHooks[widget] = hooks
+    connect(widget, hooks)
 end
 
 -- private functions
@@ -334,6 +335,10 @@ function init()
 end
 
 function terminate()
+    for widget, hooks in pairs(pingHooks) do
+        if not widget:isDestroyed() then disconnect(widget, hooks) end
+    end
+    pingHooks = {}
     stopDiscordPresence()
     disconnect(g_game, {
         onGameStart = online,
@@ -418,11 +423,7 @@ function online()
                 fpsImg:setMarginRight(6)
             end
 
-            hookPingGeometry(mapPanel)
-            if not mapPanel._hudZoomHook then
-                mapPanel._hudZoomHook = true
-                connect(mapPanel, { onZoomChange = function() refreshPingWidgetPosition() end })
-            end
+            hookPingGeometry(mapPanel, true)
             hookPingGeometry(modules.game_interface.getRightPanel())
             hookPingGeometry(modules.game_interface.getLeftPanel and modules.game_interface.getLeftPanel())
             hookPingGeometry(modules.game_interface.getLeftExtraPanel and modules.game_interface.getLeftExtraPanel())

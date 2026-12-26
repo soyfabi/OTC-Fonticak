@@ -75,10 +75,13 @@ local function refreshBell()
     modules.client_topmenu.updatePingWidgetPosition()
 end
 
-local function removeAlert(button)
+local function removeAlert(button, destroying)
     for i, entry in ipairs(alerts) do
         if entry.button == button then
             table.remove(alerts, i)
+            if not destroying and not button:isDestroyed() then
+                disconnect(button, { onDestroy = entry.onDestroy })
+            end
             refreshBell()
             return
         end
@@ -101,15 +104,18 @@ function setButtonAlert(button, active, priority, label, open)
         end
         if priority < entry.priority and i < index then index = i end
     end
-    if not button._bellHook then
-        button._bellHook = true
-        connect(button, { onDestroy = removeAlert })
-    end
-    table.insert(alerts, index, { button = button, priority = priority, label = label, open = open })
+    local function onDestroy(widget) removeAlert(widget, true) end
+    connect(button, { onDestroy = onDestroy })
+    table.insert(alerts, index, { button = button, priority = priority, label = label, open = open, onDestroy = onDestroy })
     refreshBell()
 end
 
 function clearButtonAlerts()
+    for _, entry in ipairs(alerts) do
+        if not entry.button:isDestroyed() then
+            disconnect(entry.button, { onDestroy = entry.onDestroy })
+        end
+    end
     alerts = {}
     stopRequestSwing()
     if bell and not bell:isDestroyed() then bell:destroy() end

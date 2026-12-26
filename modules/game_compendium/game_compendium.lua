@@ -830,7 +830,11 @@ function compendiumController:onTerminate()
 end
 
 function compendiumController:onGameStart()
-    if compendiumButton or not modules.game_mainpanel or not modules.game_mainpanel.addToggleButton then
+    if compendiumButton and not compendiumButton:isDestroyed() then
+        refreshCompendiumButtonHighlight()
+        return
+    end
+    if not modules.game_mainpanel or not modules.game_mainpanel.addToggleButton then
         return
     end
 

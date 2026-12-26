@@ -731,6 +731,18 @@ end
 local function setPlainTooltipText(text)
     toolTipLabel:setText(text)
     toolTipLabel:resizeToText()
+    if currentHoveredWidget and currentHoveredWidget.tooltipAboveCursor then
+        local limit = math.max(16, rootWidget:getWidth() - 8)
+        if toolTipLabel:getWidth() + 8 > limit then
+            -- Use the actual font metrics and leave wrapping off for the next tooltip.
+            toolTipLabel:setWidth(limit - 8)
+            toolTipLabel:setTextWrap(true)
+            local wrapped = toolTipLabel:getDrawText()
+            toolTipLabel:setTextWrap(false)
+            toolTipLabel:setText(wrapped)
+            toolTipLabel:resizeToText()
+        end
+    end
     toolTipLabel:resize(toolTipLabel:getWidth() + 8, toolTipLabel:getHeight() + 4)
 end
 

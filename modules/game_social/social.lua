@@ -5,7 +5,7 @@ local vocations = { 'Druid', 'Knight', 'Paladin', 'Sorcerer', 'Monk' }
 local activities = { 'Boss', 'Hunt', 'Quest', 'Other' }
 
 local state, current, render = {}, 1, {}
-local privacyDraft, privacyEvent, privacyKey, lastPrivacySend
+local privacyDraft, privacyEvent, privacyKey, lastPrivacySend, privacyInFlight
 local searchEvent, searchError
 local function cancelSearch()
     if searchEvent then removeEvent(searchEvent) end
@@ -29,8 +29,21 @@ end
 
 local function sendPrivacy()
     privacyEvent = nil
+    privacyInFlight = privacyDraft
     lastPrivacySend = g_clock.millis()
-    request('save', 'privacy', privacyDraft)
+    request('save', 'privacy', privacyInFlight)
+end
+
+-- Errors have no request id. Keep one write outstanding and coalesce later edits.
+local function queuePrivacy(flags)
+    privacyDraft = flags
+    if privacyEvent or privacyInFlight then return end
+    local delay = lastPrivacySend and lastPrivacySend + 400 - g_clock.millis() or 0
+    if delay > 0 then
+        privacyEvent = scheduleEvent(sendPrivacy, delay)
+    else
+        sendPrivacy()
+    end
 end
 
 local function clearPrivacyDraft()
@@ -122,13 +135,17 @@ local function receive(_, _, data)
         return
     end
     -- A retried save can be acknowledged before Social is opened.
-    if data.privacy and data.privacy == privacyDraft and not privacyEvent then
-        clearPrivacyDraft()
+    local privacyError = data.action == 'privacy' and data.error
+    if privacyInFlight and (privacyError or data.privacy == privacyInFlight) then
+        local sent = privacyInFlight
+        privacyInFlight = nil
+        if privacyDraft ~= sent then
+            queuePrivacy(privacyDraft)
+        else
+            clearPrivacyDraft()
+        end
     end
-    if data.action == 'privacy' and data.error and not privacyEvent then
-        clearPrivacyDraft()
-        if not window then return displayErrorBox('Social', data.error) end
-    end
+    if privacyError and not window then return displayErrorBox('Social', data.error) end
     if not window then return end
     if data.profile or data.action == 'search' then
         if current ~= 5 or not window:isVisible() then return end
@@ -140,7 +157,7 @@ local function receive(_, _, data)
         return
     end
     if data.error then
-        if data.action == 'privacy' and not privacyEvent then
+        if privacyError and not privacyDraft then
             if current == 7 then render[7]() end
             request('settings')
         end
@@ -178,7 +195,12 @@ local function startTimestamp(panel)
     local date = os.date('*t')
     date.hour, date.min, date.sec, date.isdst = h, m, 0, nil
     local time = os.time(date)
-    if time < os.time() - 60 then time = time + 86400 end
+    if time < os.time() - 60 then
+        -- os.time can normalize the date in place, including its DST flag.
+        date.day = date.day + 1
+        date.hour, date.min, date.sec, date.isdst = h, m, 0, nil
+        time = os.time(date)
+    end
     return time
 end
 
@@ -821,15 +843,7 @@ local function friendsConfig(page)
         if loading or not state.privacy then return end
         local flags = {}
         for i, box in ipairs(boxes) do flags[i] = box:isChecked() and '1' or '0' end
-        privacyDraft = table.concat(flags)
-        -- Send immediately unless the previous write is still in the server cooldown.
-        if privacyEvent then return end
-        local delay = lastPrivacySend and lastPrivacySend + 400 - g_clock.millis() or 0
-        if delay > 0 then
-            privacyEvent = scheduleEvent(sendPrivacy, delay)
-        else
-            sendPrivacy()
-        end
+        queuePrivacy(table.concat(flags))
     end
     for i, name in ipairs({ 'Close Friends', 'Friends', 'Contacts', 'Others' }) do
         local frame = section(page, name, 0, (i - 1) * 88, 721, 78)
@@ -908,8 +922,7 @@ local function onGameStart()
         privacyKey = 'social-privacy-' .. #world .. '-' .. world .. '-' .. name
         local saved = g_settings.get(privacyKey)
         if saved and #saved == 12 and saved:match('^[01]+$') then
-            privacyDraft = saved
-            sendPrivacy()
+            queuePrivacy(saved)
         end
     end
     setAllowInspect(modules.client_options.getOption('allowInspect') == true)
@@ -944,7 +957,7 @@ local function onGameEnd()
         g_settings.save()
     end
     privacyKey, lastPrivacySend = nil, nil
-    privacyEvent, privacyDraft = nil, nil
+    privacyEvent, privacyDraft, privacyInFlight = nil, nil, nil
     state, current, render = {}, 1, {}
     for _, group in ipairs(groups) do group:destroy() end
     groups = {}
