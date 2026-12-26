@@ -1228,6 +1228,7 @@ local function setProficiencyModuleButtonAttention(visible)
 
     highlight:setVisible(visible)
     bright:setVisible(visible)
+    modules.game_mainpanel.setButtonAlert(toggleButton, visible, 3, 'Weapon Proficiency', requestOpenWindow)
     highlight:raise()
     bright:raise()
 end

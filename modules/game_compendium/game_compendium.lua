@@ -122,6 +122,7 @@ local function setCompendiumButtonHighlight(visible)
 
     highlight:setVisible(visible)
     bright:setVisible(visible)
+    modules.game_mainpanel.setButtonAlert(compendiumButton, visible, 5, 'Compendium', show)
     highlight:raise()
     bright:raise()
 end

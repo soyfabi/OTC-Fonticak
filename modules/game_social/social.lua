@@ -66,7 +66,49 @@ local function refresh()
     end
 end
 
+local function pendingTab()
+    for _, person in ipairs(state.contacts or {}) do
+        if person.state == 'received' then return 4 end
+    end
+    for _, member in ipairs(state.members or {}) do
+        if member.status == 'Pending' then return 2 end
+    end
+end
+
+local function openPendingRequest()
+    show(pendingTab())
+end
+
+local function updateRequestHighlight()
+    if not socialButton or socialButton:isDestroyed() then return end
+    local tab = pendingTab()
+    local active = not (window and window:isVisible()) and tab ~= nil
+    local function overlay(id, image, size)
+        local layer = socialButton:getChildById(id)
+        if not layer and active then
+            layer = g_ui.createWidget('UIWidget', socialButton)
+            layer:setId(id)
+            layer:setPhantom(true)
+            layer:setSize(size)
+            layer:setImageSource(image)
+            layer:addAnchor(AnchorHorizontalCenter, 'parent', AnchorHorizontalCenter)
+            layer:addAnchor(AnchorVerticalCenter, 'parent', AnchorVerticalCenter)
+        end
+        if layer then layer:setVisible(active) end
+    end
+    overlay('highlight', '/images/topbuttons/highlight', '22 22')
+    overlay('brightButton', '/images/ui/bright-x20', '20 20')
+    local label = tab == 4 and 'Social - Friend Invitations' or 'Social - Team Requests'
+    modules.game_mainpanel.setButtonAlert(socialButton, active, 1, label, openPendingRequest)
+end
+
 local function receive(_, _, data)
+    -- Requests can arrive before the first time the Social dialog opens.
+    if data.contacts or data.members then
+        state.contacts = data.contacts or state.contacts
+        state.members = data.members or state.members
+        updateRequestHighlight()
+    end
     -- Map and battle list requests also work before Social opens.
     if data.inspection or data.action == 'inspect' then
         local name = data.inspection and data.inspection.playerName or data.query
@@ -887,6 +929,8 @@ local function onGameStart()
     if Keybind and Keybind.syncToggleButtonTooltip then
         Keybind.syncToggleButtonTooltip(socialButton, BUTTON_ID, 'Open Social Dialog', 'Close Social Dialog')
     end
+    -- Friend invitations persist while the recipient is offline.
+    request('contacts')
 end
 
 local function onGameEnd()
@@ -936,9 +980,14 @@ function terminate()
     onGameEnd()
 end
 
-function show()
+function show(tab)
     if not window then createWindow() end
+    if tab == 4 or tab == 2 then
+        selectTab(tab)
+        if tab == 4 then window.content.page4:recursiveGetChildById('filter1'):onClick() end
+    end
     window:show()
+    updateRequestHighlight()
     window:raise()
     window:focus()
     refresh()
@@ -948,6 +997,7 @@ end
 function hide()
     cancelSearch()
     if window then window:hide() end
+    updateRequestHighlight()
     if socialButton then socialButton:setOn(false) end
 end
 

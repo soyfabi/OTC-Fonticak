@@ -124,6 +124,12 @@ local function refreshPingWidgetPosition(cornerOverride)
     end
 
     local corner = getPingCorner(cornerOverride)
+    local requestIcon = map:getChildById('notificationBell')
+    if requestIcon and requestIcon:isExplicitlyVisible() then
+        requestIcon:setMarginTop(top)
+        requestIcon:setMarginRight(right)
+        if corner == 2 then right = right + requestIcon:getWidth() + 2 end
+    end
     PingWidget:breakAnchors()
     PingWidget:setMarginLeft(0)
     PingWidget:setMarginTop(0)
@@ -413,6 +419,11 @@ function online()
             end
 
             hookPingGeometry(mapPanel)
+            if not mapPanel._hudZoomHook then
+                mapPanel._hudZoomHook = true
+                connect(mapPanel, { onZoomChange = function() refreshPingWidgetPosition() end })
+            end
+            hookPingGeometry(modules.game_interface.getRightPanel())
             hookPingGeometry(modules.game_interface.getLeftPanel and modules.game_interface.getLeftPanel())
             hookPingGeometry(modules.game_interface.getLeftExtraPanel and modules.game_interface.getLeftExtraPanel())
             hookPingGeometry(modules.game_interface.getGameTopStatsBar and modules.game_interface.getGameTopStatsBar())

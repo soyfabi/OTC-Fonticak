@@ -55,6 +55,7 @@ local function updateButtonHighlight(enable)
 
 	highlight:setVisible(rewardWallCanClaim)
 	bright:setVisible(rewardWallCanClaim)
+	modules.game_mainpanel.setButtonAlert(ButtonRewardWall, rewardWallCanClaim, 2, 'Reward Wall', show)
 end
 local bonuses = {}
 local actualUsed = {}

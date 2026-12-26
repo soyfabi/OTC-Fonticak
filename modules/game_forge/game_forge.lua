@@ -408,6 +408,9 @@ function Forge:updateButtonHighlight()
 
 	highlight:setVisible(isFull)
 	bright:setVisible(isFull)
+	modules.game_mainpanel.setButtonAlert(self.mainButton, isFull, 4, 'Exaltation Forge', function()
+		if not Forge.mainWindow:isVisible() then Forge:displayPreview() end
+	end)
 end
 
 function Forge:updateResources()
