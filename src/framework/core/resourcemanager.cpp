@@ -115,6 +115,43 @@ void ResourceManager::terminate()
 
 bool ResourceManager::discoverWorkDir(const std::string& existentFile)
 {
+#if !defined(ANDROID) && !defined(__EMSCRIPTEN__)
+    // Resolve the pair next to the executable, independently of the launcher's
+    // working directory. A checkout with its own init.lua stays in loose mode.
+    const auto base = getBaseDir();
+    const auto client = base + "client.pak";
+    const auto sprites = base + "sprites.pak";
+    const auto present = [](const std::string& path) {
+        std::error_code ec;
+        return std::filesystem::is_regular_file(std::filesystem::u8path(path), ec);
+    };
+    if (!present(base + existentFile) && (present(client) || present(sprites))) {
+        const auto mount = [](const std::string& path) {
+            if (!PHYSFS_mount(path.c_str(), nullptr, 1)) {
+                g_logger.fatal("Cannot mount '{}': {}", path, PHYSFS_getErrorByCode(PHYSFS_getLastErrorCode()));
+                return false;
+            }
+            return true;
+        };
+        if (!mount(client) || !mount(sprites))
+            return false;
+
+        for (const auto* file : { "init.lua", "defaults/config.ini", "setup.otml", "corelib/corelib.otmod",
+                                  "things/860/Tibia.dat", "things/860/Tibia.spr", "things/860/Tibia.otfi" }) {
+            PHYSFS_Stat stat{};
+            if (!PHYSFS_stat(file, &stat) || stat.filetype != PHYSFS_FILETYPE_REGULAR || stat.filesize <= 0) {
+                g_logger.fatal("Missing or empty resource '{}' in client.pak or sprites.pak.", file);
+                return false;
+            }
+        }
+        if (!mount(base))
+            return false;
+        m_workDir = base;
+        m_packed = true;
+        return true;
+    }
+#endif
+
     // search for modules directory
     std::string possiblePaths[] = { g_platform.getCurrentDir(),
                                     g_resources.getBaseDir(),
@@ -481,6 +518,14 @@ std::string ResourceManager::resolvePath(const std::string& path)
         g_logger.traceWarning(fmt::format("the following file path is not fully resolved: {}", path));
 
     stdext::replace_all(fullPath, "//", "/");
+    // In development both data/ and modules/ are also mounted at the root.
+    // The packages store each file only once, under that shorter path.
+    if (m_packed) {
+        if (fullPath.starts_with("/data/"))
+            fullPath.erase(0, 5);
+        else if (fullPath.starts_with("/modules/"))
+            fullPath.erase(0, 8);
+    }
     return fullPath;
 }
 

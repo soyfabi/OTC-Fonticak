@@ -110,6 +110,10 @@ jobs:
             Copy-Item $dll.FullName -Destination $artifactDir
           }
 
+      - name: Package client resources and sprites
+        shell: pwsh
+        run: ./tools/package-client.ps1 -OutputDir ./artifacts -FromArchive -TestExecutable
+
       - name: Include FFmpeg for MKV and AVI export
         shell: pwsh
         run: ./.github/scripts/package-ffmpeg.ps1 -ArtifactDir ./artifacts

@@ -34,6 +34,7 @@ public:
     void terminate();
 
     bool discoverWorkDir(const std::string& existentFile);
+    bool isPacked() const { return m_packed; }
     bool setupUserWriteDir(const std::string& appWriteDirName);
     bool setWriteDir(const std::string& writeDir, bool create = false);
 
@@ -101,6 +102,7 @@ protected:
     std::vector<std::string> discoverPath(const std::filesystem::path& path, bool filenameOnly, bool recursive);
 
 private:
+    bool m_packed{false};
     std::string m_workDir;
     std::string m_writeDir;
     std::filesystem::path m_binaryPath;
