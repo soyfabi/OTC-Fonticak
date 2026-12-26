@@ -21,3 +21,6 @@ jobs:
 
       - name: Check out code.
         uses: actions/checkout@main
+
+      - name: Test Social alerts, privacy and scheduling
+        run: TZ=America/New_York lua5.1 tests/lua/social_regressions.lua

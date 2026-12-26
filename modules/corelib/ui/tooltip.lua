@@ -265,6 +265,13 @@ local function moveToolTip(first)
     local windowSize = g_window.getSize()
     local labelSize = toolTipLabel:getSize()
 
+    if currentHoveredWidget and currentHoveredWidget.tooltipAboveCursor then
+        pos.x = math.max(4, math.min(pos.x, rootWidget:getWidth() - labelSize.width - 4))
+        pos.y = pos.y >= labelSize.height + 6 and pos.y - labelSize.height - 2 or pos.y + 11
+        toolTipLabel:setPosition(pos)
+        return
+    end
+
     pos.x = pos.x + 1
     pos.y = pos.y + 1
 
@@ -724,6 +731,18 @@ end
 local function setPlainTooltipText(text)
     toolTipLabel:setText(text)
     toolTipLabel:resizeToText()
+    if currentHoveredWidget and currentHoveredWidget.tooltipAboveCursor then
+        local limit = math.max(16, rootWidget:getWidth() - 8)
+        if toolTipLabel:getWidth() + 8 > limit then
+            -- Use the actual font metrics and leave wrapping off for the next tooltip.
+            toolTipLabel:setWidth(limit - 8)
+            toolTipLabel:setTextWrap(true)
+            local wrapped = toolTipLabel:getDrawText()
+            toolTipLabel:setTextWrap(false)
+            toolTipLabel:setText(wrapped)
+            toolTipLabel:resizeToText()
+        end
+    end
     toolTipLabel:resize(toolTipLabel:getWidth() + 8, toolTipLabel:getHeight() + 4)
 end
 

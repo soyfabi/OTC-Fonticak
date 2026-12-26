@@ -1160,6 +1160,12 @@ function onInspectionState(creatureId, state)
 end
 
 local function addOtherPlayerInspectOptions(menu, creatureThing, creatureName)
+    if modules.game_social and modules.game_social.inspect then
+        menu:addOption(tr('Inspect %s', creatureName), function()
+            modules.game_social.inspect(creatureName)
+        end)
+        return
+    end
     local creatureId = creatureThing:getId()
     local flag = normalizeInspectionFlag(getCreatureInspectionFlag(creatureThing))
     local askFlag = InspectionParseFlags and InspectionParseFlags.Ask or 2
@@ -1525,6 +1531,11 @@ function createThingMenu(menuPosition, lookThing, useThing, creatureThing)
         menu:addSeparator()
 
         if creatureThing:isLocalPlayer() then
+            if modules.game_social and modules.game_social.inspect then
+                menu:addOption(tr('Inspect'), function()
+                    modules.game_social.inspect(localPlayer:getName())
+                end)
+            end
             menu:addOption(tr("Customise Character"), function()
                 g_game.requestOutfit()
             end)

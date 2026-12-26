@@ -331,12 +331,9 @@ return {
     allowInspect                      = {
         value = false,
         action = function(value)
-            if not g_game.isOnline() or not g_game.inspectPlayer then
-                return
+            if modules.game_social and modules.game_social.setAllowInspect then
+                modules.game_social.setAllowInspect(value)
             end
-
-            local flag = value and InspectionParseFlags.AllowAll or InspectionParseFlags.DismissAll
-            g_game.inspectPlayer(flag)
         end
     },
     autoChaseOverride                 = true,

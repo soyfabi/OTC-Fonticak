@@ -387,6 +387,7 @@ function toggleStore()
 end
 
 function optionsController:onTerminate()
+    clearButtonAlerts()
     if optionPanel then
         optionPanel:destroy()
         optionPanel = nil
@@ -426,6 +427,7 @@ function optionsController:onGameStart()
 end
 
 function optionsController:onGameEnd()
+    clearButtonAlerts()
     configLoaded = false
 end
 

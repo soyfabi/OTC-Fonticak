@@ -16,6 +16,11 @@ InspectEquipItem < UIItem
 
   UIWidget
     id: tier
+    size: 10 9
+    anchors.top: parent.top
+    anchors.right: parent.right
+    phantom: true
+    focusable: false
     visible: false
 
   UIWidget

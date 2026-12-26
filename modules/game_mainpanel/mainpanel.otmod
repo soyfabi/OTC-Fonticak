@@ -4,6 +4,6 @@ Module
   author: marcosvf132
   website: https://github.com/edubart/otclient
   sandboxed: true
-  scripts: [ mainpanel ]
+  scripts: [ notifications, mainpanel ]
   @onLoad: optionsController:init()
   @onUnload: optionsController:terminate()
