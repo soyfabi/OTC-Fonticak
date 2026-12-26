@@ -686,6 +686,18 @@ UIWidget
       height: 22
 
       OptionCheckBoxMarked
+        id: showNotificationBell
+        !text: tr('Show Notification Bell')
+        !tooltip: tr('Show a bell in the top right corner of the map for pending alerts.\nButton highlights stay active when the bell is hidden.')
+
+    SmallReversedQtPanel
+      anchors.left: parent.left
+      anchors.right: parent.right
+      anchors.top: prev.bottom
+      margin-top: 7
+      height: 22
+
+      OptionCheckBoxMarked
         id: showPing
         !text: tr('Show connection ping')
         !tooltip: tr('Display connection speed to the server (milliseconds)')

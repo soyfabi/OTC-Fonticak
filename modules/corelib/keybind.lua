@@ -1247,6 +1247,7 @@ Keybind.controlButtonHotkeys = {
   highscoresButton = { 'Windows', 'Open Highscore Dialog' },
   compendiumDialog = { 'Dialogs', 'Open Compendium' },
   friendsDialog = { 'Dialogs', 'Open Social Dialog' },
+  manageContainersButton = { 'Loot', 'Open Manage Loot Containers' },
   unjustifiedPointsButton = { 'Windows', 'Open Unjustified Points' },
   taskBoard = { 'Windows', 'Open Task Board' },
   manageControlButtons = { 'UI', 'Manage Control Buttons' },

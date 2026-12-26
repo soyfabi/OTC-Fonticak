@@ -133,6 +133,15 @@ return {
             modules.client_topmenu.setFpsVisible(value)
         end
     },
+    showNotificationBell              = {
+        value = true,
+        action = function()
+            local panel = modules.game_mainpanel
+            if panel and panel.refreshNotificationBell then
+                panel.refreshNotificationBell()
+            end
+        end
+    },
     showPing                          = {
         value = false,
         action = function(value, options, controller, panels, extraWidgets, force)

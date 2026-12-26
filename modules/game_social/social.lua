@@ -470,40 +470,65 @@ end
 local function activityPicker(parent)
     local types = choices(parent, 'Activity Type:', activities, 102, 5, true)
     local frame = place(parent, 'SocialList', 7, 63, 344, 127)
-    local rows = place(frame, 'SocialScroll', 1, 1, 330, 125)
+    local rowHeight, viewHeight = 16, 125
+    local rows = place(frame, 'ScrollablePanel', 1, 1, 330, viewHeight, 'activityRows')
+    -- One full-height child preserves native wheel, slider and pixel scrolling.
+    local content = place(rows, 'Panel', 0, 0, 330, viewHeight)
     local bar = place(frame, 'VerticalScrollBar', 331, 1, 12, 125)
     bar:setDefaultScroll()
-    bar:setStep(16)
+    bar:setStep(rowHeight)
     rows:setVerticalScrollBar(bar)
-    local selected
-    local function add(kind, name, index)
-        local row = g_ui.createWidget('SocialActivity', rows)
-        row.kind, row.index = kind, index
-        row:setColoredText({ kind .. ': ', '#ffffff', name, '#c0c0c0' })
-        row.onClick = function()
-            if selected then selected:setOn(false) end
-            selected = row
-            parent.selectedActivity = row
-            row:setOn(true)
+    local entries, matches, pool = {}, {}, {}
+    local poolSize = math.ceil(viewHeight / rowHeight) + 1
+    local function selectActivity(row)
+        parent.selectedActivity = row.activity
+        for _, item in ipairs(pool) do
+            item:setOn(item.activity == row.activity)
         end
     end
+    local function draw(offset)
+        local first = math.floor(offset / rowHeight)
+        for i = first, first + poolSize - 1 do
+            -- Recycling by absolute index keeps overlapping rows in place.
+            local row = pool[i % poolSize + 1]
+            local entry = matches[i + 1]
+            if entry then
+                if row.activity ~= entry then
+                    row.activity = entry
+                    row:setColoredText({ entry.kind .. ': ', '#ffffff', entry.name, '#c0c0c0' })
+                end
+                row:setMarginTop(i * rowHeight)
+                row:setChecked(i % 2 == 0)
+                row:setOn(entry == parent.selectedActivity)
+                row:show()
+            else
+                row.activity = nil
+                row:hide()
+            end
+        end
+    end
+    for i = 1, poolSize do
+        local row = place(content, 'SocialActivity', 0, (i - 1) * rowHeight, 330, rowHeight)
+        row.onClick = selectActivity
+        row:hide()
+        pool[i] = row
+    end
+    rows.onScrollChange = function(_, offset) draw(offset.y) end
     local function filter()
         local query = parent.search:getText():lower()
-        local count = 0
-        for _, row in ipairs(rows:getChildren()) do
-            local visible = types[row.kind]:isChecked() and row:getText():lower():find(query, 1, true) ~= nil
-            if not visible and selected == row then
-                row:setOn(false)
-                selected, parent.selectedActivity = nil, nil
-            end
-            row:setVisible(visible)
-            if visible then
-                -- The style restores this stripe when hover or selection ends.
-                row:setChecked(count % 2 == 0)
-                count = count + 1
+        local enabled = {}
+        for kind, box in pairs(types) do enabled[kind] = box:isChecked() end
+        matches = {}
+        for _, entry in ipairs(entries) do
+            if enabled[entry.kind] and entry.text:find(query, 1, true) then
+                matches[#matches + 1] = entry
+            elseif entry == parent.selectedActivity then
+                parent.selectedActivity = nil
             end
         end
         bar:setValue(0)
+        content:setHeight(math.max(viewHeight, #matches * rowHeight))
+        draw(0)
     end
     label(parent, 'Search:', 8, 40, 89, AlignRight)
     search(parent, 102, 38, 249, filter)
@@ -513,7 +538,9 @@ local function activityPicker(parent)
         if loaded then return end
         loaded = true
         for _, kind in ipairs(activities) do
-            for index, name in ipairs(catalogue[kind]) do add(kind, name, index) end
+            for index, name in ipairs(catalogue[kind]) do
+                entries[#entries + 1] = { kind = kind, index = index, name = name, text = (kind .. ': ' .. name):lower() }
+            end
         end
         filter()
     end

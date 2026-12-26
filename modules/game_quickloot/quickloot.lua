@@ -1157,6 +1157,14 @@ local function quickLootBuildIconTooltip(lootFlags, obtainFlags)
 end
 
 quickLootController = Controller:new()
+local manageContainersButton
+
+local function removeManageContainersButton()
+    if manageContainersButton and not manageContainersButton:isDestroyed() then
+        manageContainersButton:destroy()
+    end
+    manageContainersButton = nil
+end
 
 quickLootController:setUI("quickloot")
 
@@ -1173,6 +1181,14 @@ function quickLootController:onInit()
     QuickLoot.getQuickLootIconTooltip = quickLootBuildIconTooltip
 
     quickLootController.ui:hide()
+    quickLootController:registerEvents(quickLootController.ui, {
+        onVisibilityChange = function(_, visible)
+            if manageContainersButton and not manageContainersButton:isDestroyed() then
+                manageContainersButton:setOn(visible)
+                Keybind.applyControlButtonTooltip(manageContainersButton, 'manageContainersButton')
+            end
+        end
+    })
     quickLootController:registerEvents(g_game, {
         onQuickLootContainers = QuickLoot.start
     })
@@ -1191,6 +1207,7 @@ function quickLootController:onInit()
 end
 
 function quickLootController:onTerminate()
+    removeManageContainersButton()
     Keybind.delete("Loot", QuickLoot.TOGGLE_LOOT_LIST_ACTION)
     Keybind.delete("Loot", "Quick Loot Nearby Corpses")
     Keybind.delete("Loot", QuickLoot.QUICK_LOOT_AT_CURSOR_ACTION)
@@ -1223,6 +1240,12 @@ function quickLootController:onGameStart()
         return
     end
 
+    local panel = modules.game_mainpanel
+    if panel and panel.addToggleButton then
+        manageContainersButton = panel.addToggleButton('manageContainersButton', tr('Manage Containers'),
+            '/images/options/button_manage_containers', QuickLoot.openManageContainers, false, 24)
+    end
+
     QuickLoot.getQuickLootIconTooltip = quickLootBuildIconTooltip
 
     if not QuickLoot.mouseGrabberWidget then
@@ -1247,6 +1270,7 @@ function quickLootController:onGameStart()
 end
 
 function quickLootController:onGameEnd()
+    removeManageContainersButton()
     if not g_game.isQuickLootEnabled() then
         return
     end

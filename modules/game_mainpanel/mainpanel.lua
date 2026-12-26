@@ -53,6 +53,7 @@ ControlButtonNames = {
     cyclopediaButton = 'Cyclopedia',
     compendiumDialog = 'Compendium',
     friendsDialog = 'Social',
+    manageContainersButton = 'Manage Containers',
     bestiaryTrackerButton = 'Bestiary Tracker',
     bosstiary = 'Bosstiary',
     bossSlot = 'Boss Slots',

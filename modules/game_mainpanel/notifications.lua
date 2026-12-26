@@ -35,8 +35,9 @@ local function startRequestSwing()
     swing()
 end
 
-local function refreshBell()
-    local active = #alerts > 0 and g_game.isOnline()
+function refreshNotificationBell()
+    -- Hiding the bell leaves pending alerts and their button highlights intact.
+    local active = #alerts > 0 and g_game.isOnline() and modules.client_options.getOption('showNotificationBell') ~= false
     if active and not bell then
         bell = g_ui.createWidget('UIWidget', modules.game_interface.getMapPanel())
         bell:setId('notificationBell')
@@ -49,12 +50,19 @@ local function refreshBell()
         bell:addAnchor(AnchorRight, 'parent', AnchorRight)
         bell.onMousePress = function() return true end
         bell.onMouseRelease = function(widget, pos, button)
-            if button == MouseLeftButton and widget:containsPoint(pos) and alerts[1] then
+            if not widget:containsPoint(pos) or not alerts[1] then return true end
+            if button == MouseRightButton then
+                local menu = g_ui.createWidget('PopupMenu')
+                menu:addOption(tr('Disable Notification Bell'), function()
+                    modules.client_options.setOption('showNotificationBell', false)
+                end)
+                menu:display(pos)
+            elseif button == MouseLeftButton then
                 -- Some actions (e.g. claiming a reward) take more than one click.
                 -- Keep them queued, but give the other alerts a turn.
                 local nextAlert = table.remove(alerts, 1)
                 table.insert(alerts, nextAlert)
-                refreshBell()
+                refreshNotificationBell()
                 nextAlert.open()
             end
             return true
@@ -82,7 +90,7 @@ local function removeAlert(button, destroying)
             if not destroying and not button:isDestroyed() then
                 disconnect(button, { onDestroy = entry.onDestroy })
             end
-            refreshBell()
+            refreshNotificationBell()
             return
         end
     end
@@ -98,7 +106,7 @@ function setButtonAlert(button, active, priority, label, open)
         if entry.button == button then
             if entry.label ~= label then
                 entry.label = label
-                refreshBell()
+                refreshNotificationBell()
             end
             return
         end
@@ -107,7 +115,7 @@ function setButtonAlert(button, active, priority, label, open)
     local function onDestroy(widget) removeAlert(widget, true) end
     connect(button, { onDestroy = onDestroy })
     table.insert(alerts, index, { button = button, priority = priority, label = label, open = open, onDestroy = onDestroy })
-    refreshBell()
+    refreshNotificationBell()
 end
 
 function clearButtonAlerts()

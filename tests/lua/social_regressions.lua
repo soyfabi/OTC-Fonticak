@@ -100,12 +100,46 @@ for _, day in ipairs({{3, 7}, {10, 31}}) do
 end
 
 local button, bell = widget(), widget()
+function bell:isExplicitlyVisible() return self.visible end
+local showBell, swinging = true, false
+local menu, opened = {}, false
+function bell:containsPoint() return true end
+function menu:addOption(label, callback)
+    assert(label == 'Disable Notification Bell')
+    self.disable = callback
+end
+function menu:display(pos) self.pos = pos end
 local alerts = loadModule('game_mainpanel/notifications', nil, {
     g_game = game, g_clock = {millis = function() return 0 end}, connect = connect, disconnect = disconnect,
-    g_ui = {createWidget = function() return bell end}, tr = string.format, removeEvent = noop,
-    scheduleEvent = function() return 1 end,
-    modules = {game_interface = {getMapPanel = noop}, client_topmenu = {updatePingWidgetPosition = noop}}
+    MouseLeftButton = 1, MouseRightButton = 2,
+    g_ui = {createWidget = function(style) return style == 'PopupMenu' and menu or bell end}, tr = string.format,
+    removeEvent = function() swinging = false end,
+    scheduleEvent = function() swinging = true return 1 end,
+    modules = {game_interface = {getMapPanel = noop}, client_topmenu = {updatePingWidgetPosition = noop},
+        client_options = {getOption = function(key) assert(key == 'showNotificationBell') return showBell end}}
 })
+alerts.modules.client_options.setOption = function(key, value)
+    assert(key == 'showNotificationBell')
+    showBell = value
+    alerts.refreshNotificationBell()
+end
+alerts.setButtonAlert(button, true, 1, 'Social', function() opened = true end)
+assert(bell.visible and swinging)
+local pos = {x = 10, y = 12}
+assert(bell:onMouseRelease(pos, alerts.MouseRightButton))
+assert(menu.pos == pos and not opened and showBell)
+menu.disable()
+assert(not bell.visible and not swinging and button.onDestroy)
+alerts.modules.client_options.setOption('showNotificationBell', true)
+assert(bell:onMouseRelease(pos, alerts.MouseLeftButton) and opened)
+alerts.modules.client_options.setOption('showNotificationBell', false)
+alerts.setButtonAlert(button, false)
+alerts.setButtonAlert(button, true, 2, 'Reward Wall', noop)
+assert(not bell.visible and not swinging)
+showBell = true
+alerts.refreshNotificationBell()
+assert(bell.visible and swinging)
+alerts.clearButtonAlerts()
 for i = 1, 2 do
     alerts.setButtonAlert(button, true, 1, 'Social', noop)
     assert(button.onDestroy and bell.visible)
