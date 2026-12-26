@@ -5,7 +5,7 @@ local vocations = { 'Druid', 'Knight', 'Paladin', 'Sorcerer', 'Monk' }
 local activities = { 'Boss', 'Hunt', 'Quest', 'Other' }
 
 local state, current, render = {}, 1, {}
-local privacyDraft, privacyEvent
+local privacyDraft, privacyEvent, privacyKey, lastPrivacySend
 local searchEvent, searchError
 local function cancelSearch()
     if searchEvent then removeEvent(searchEvent) end
@@ -25,6 +25,20 @@ local function request(action, ...)
     msg:addU8(0x4F)
     msg:addString(table.concat(fields, '|'))
     protocol:send(msg)
+end
+
+local function sendPrivacy()
+    privacyEvent = nil
+    lastPrivacySend = g_clock.millis()
+    request('save', 'privacy', privacyDraft)
+end
+
+local function clearPrivacyDraft()
+    privacyDraft = nil
+    if privacyKey and g_settings.exists(privacyKey) then
+        g_settings.remove(privacyKey)
+        g_settings.save()
+    end
 end
 
 function setAllowInspect(enabled)
@@ -65,6 +79,14 @@ local function receive(_, _, data)
         end
         return
     end
+    -- A retried save can be acknowledged before Social is opened.
+    if data.privacy and data.privacy == privacyDraft and not privacyEvent then
+        clearPrivacyDraft()
+    end
+    if data.action == 'privacy' and data.error and not privacyEvent then
+        clearPrivacyDraft()
+        if not window then return displayErrorBox('Social', data.error) end
+    end
     if not window then return end
     if data.profile or data.action == 'search' then
         if current ~= 5 or not window:isVisible() then return end
@@ -77,7 +99,6 @@ local function receive(_, _, data)
     end
     if data.error then
         if data.action == 'privacy' and not privacyEvent then
-            privacyDraft = nil
             if current == 7 then render[7]() end
             request('settings')
         end
@@ -86,7 +107,6 @@ local function receive(_, _, data)
     end
     for key, value in pairs(data) do state[key] = value end
     if data.teams then state.updated = data.updated end
-    if data.privacy == privacyDraft and not privacyEvent then privacyDraft = nil end
     if data.changed and current == 5 and window:isVisible() then
         state.profile = nil
         window.content.page5:recursiveGetChildById('search'):clearText()
@@ -760,12 +780,14 @@ local function friendsConfig(page)
         local flags = {}
         for i, box in ipairs(boxes) do flags[i] = box:isChecked() and '1' or '0' end
         privacyDraft = table.concat(flags)
-        -- Coalesce rapid clicks and keep the draft across tab changes and late replies.
-        if privacyEvent then removeEvent(privacyEvent) end
-        privacyEvent = scheduleEvent(function()
-            privacyEvent = nil
-            request('save', 'privacy', privacyDraft)
-        end, 400)
+        -- Send immediately unless the previous write is still in the server cooldown.
+        if privacyEvent then return end
+        local delay = lastPrivacySend and lastPrivacySend + 400 - g_clock.millis() or 0
+        if delay > 0 then
+            privacyEvent = scheduleEvent(sendPrivacy, delay)
+        else
+            sendPrivacy()
+        end
     end
     for i, name in ipairs({ 'Close Friends', 'Friends', 'Contacts', 'Others' }) do
         local frame = section(page, name, 0, (i - 1) * 88, 721, 78)
@@ -839,6 +861,15 @@ local function createWindow()
 end
 
 local function onGameStart()
+    local world, name = g_game.getWorldName(), g_game.getCharacterName()
+    if world and world ~= '' and name and name ~= '' then
+        privacyKey = 'social-privacy-' .. #world .. '-' .. world .. '-' .. name
+        local saved = g_settings.get(privacyKey)
+        if saved and #saved == 12 and saved:match('^[01]+$') then
+            privacyDraft = saved
+            sendPrivacy()
+        end
+    end
     setAllowInspect(modules.client_options.getOption('allowInspect') == true)
     if socialButton or not modules.game_mainpanel or not modules.game_mainpanel.addToggleButton then
         return
@@ -863,6 +894,12 @@ local function onGameEnd()
     cancelSearch()
     searchError = nil
     if privacyEvent then removeEvent(privacyEvent) end
+    -- onGameEnd runs after disconnect. Retry only for this character on this world.
+    if privacyKey and privacyDraft then
+        g_settings.set(privacyKey, privacyDraft)
+        g_settings.save()
+    end
+    privacyKey, lastPrivacySend = nil, nil
     privacyEvent, privacyDraft = nil, nil
     state, current, render = {}, 1, {}
     for _, group in ipairs(groups) do group:destroy() end

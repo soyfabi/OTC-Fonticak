@@ -266,7 +266,7 @@ local function moveToolTip(first)
     local labelSize = toolTipLabel:getSize()
 
     if currentHoveredWidget and currentHoveredWidget.tooltipAboveCursor then
-        pos.x = math.max(4, math.min(pos.x, windowSize.width - labelSize.width - 4))
+        pos.x = math.max(4, math.min(pos.x, rootWidget:getWidth() - labelSize.width - 4))
         pos.y = pos.y >= labelSize.height + 6 and pos.y - labelSize.height - 2 or pos.y + 11
         toolTipLabel:setPosition(pos)
         return
