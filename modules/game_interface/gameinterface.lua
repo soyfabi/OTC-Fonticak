@@ -37,6 +37,7 @@ local resizeModes = {
 local resizeMode = 'map'
 
 local function rememberPaneSizes()
+    if currentViewMode ~= 0 then return end
     local map = gameMapPanel:getHeight()
     local chat = gameBottomPanel:getHeight()
     if map > 0 and chat > 0 then
@@ -110,10 +111,12 @@ local function updateMapScaleLabel()
     if tiles.width <= 0 or tiles.height <= 0 or rect.width <= 2 or rect.height <= 2 then
         return
     end
-    local tileSize = (rect.height - 2) / tiles.height
-    if gameMapPanel:isKeepAspectRatioEnabled() then
-        tileSize = math.min(tileSize, (rect.width - 2) / tiles.width)
-    end
+    -- The normal view fits the map inside the panel. MapView crops the
+    -- framebuffer to fill the panel when the aspect ratio is unlocked.
+    local tileWidth = (rect.width - 2) / tiles.width
+    local tileHeight = (rect.height - 2) / tiles.height
+    local tileSize = gameMapPanel:isKeepAspectRatioEnabled() and math.min(tileWidth, tileHeight)
+        or math.max(tileWidth, tileHeight)
     -- The reference scale is 32 screen pixels per tile, even with HD sprites.
     local percent = math.floor(tileSize * g_window.getDisplayDensity() * 100 / 32 + 0.5)
     mapScaleIndicator.percent:setText(string.format('%d%%', percent))
