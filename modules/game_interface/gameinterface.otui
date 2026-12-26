@@ -347,28 +347,63 @@ UIWidget
     margin-right: 1
     focusable: false
 
-  Panel
-    id: chatHeightResizeControl
-    size: 40 14
-    anchors.horizontalCenter: gameBottomActionPanel.horizontalCenter
-    anchors.bottom: gameBottomStatsBarPanel.bottom
-    margin-bottom: 2
+  UIWidget
+    id: mapScaleIndicator
+    size: 60 60
+    anchors.left: bottomSplitter.left
+    anchors.top: bottomSplitter.top
+    margin-top: -22
     focusable: false
     phantom: true
     visible: false
-    image-source: /images/ui/background_dark
-    image-border: 2
-    image-repeated: true
 
     Label
-      id: chatHeightPercentLabel
-      anchors.fill: parent
+      id: percent
+      anchors.top: parent.top
+      anchors.left: parent.left
+      anchors.right: parent.right
+      height: 24
       text-align: center
       font: Verdana Bold-11px
       color: #c0c0c0ff
-      !text: tr('100%%')
       focusable: false
       phantom: true
+      image-source: /images/ui/background
+      image-clip: 0 0 60 24
+      border-width-top: 1
+      border-width-left: 1
+      border-width-right: 1
+      border-color-top: #737373
+      border-color-left: #737373
+      border-color-right: #282828
+
+    UIWidget
+      id: resizeIcon
+      anchors.top: percent.bottom
+      anchors.horizontalCenter: parent.horizontalCenter
+      margin-top: 4
+      size: 30 32
+      image-source: /images/ui/actionbar/map_scale
+      image-clip: 36 53 30 32
+      focusable: false
+      phantom: false
+
+      UIWidget
+        id: glyph
+        size: 14 14
+        anchors.left: parent.left
+        anchors.top: parent.top
+        margin-left: 9
+        margin-top: 10
+        focusable: false
+        phantom: true
+
+      $hover:
+        border-width: 1
+        border-color: #b0b0b0
+
+      $pressed:
+        image-color: #b0b0b0
 
   Button
     id: leftIncreaseSidePanels

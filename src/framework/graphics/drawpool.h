@@ -364,6 +364,7 @@ private:
 
     TextureAtlasPtr m_atlas;
     std::atomic_bool m_shouldRepaint{ false };
+    std::atomic_bool m_cachedBlitChanged{ false };
 
     SpinLock m_threadLock;
 

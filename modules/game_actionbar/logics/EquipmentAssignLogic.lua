@@ -1922,6 +1922,39 @@ function isEquipmentAssignBlockingItemMove()
     return equipmentAssignWindow ~= nil and not equipmentAssignWindow:isDestroyed()
 end
 
+local function setupEquipmentAssignSize(window)
+    local sizes = {
+        { label = tr('Small'), slot = 42, width = 196, height = 352 },
+        { label = tr('Medium'), slot = 54, width = 212, height = 400 },
+        { label = tr('Big'), slot = 66, width = 240, height = 448 }
+    }
+    local panel = window:getChildById('equipmentPanel')
+    local selector = window:getChildById('equipmentSize')
+    local function resize(index)
+        local size = sizes[index]
+        selector:setText(index .. ' ' .. size.label)
+        window:setSize({ width = size.width, height = size.height })
+        panel:setWidth(3 * size.slot + 12)
+        panel.neckSlot:setMarginTop((size.slot + 6) / 2)
+        panel.backSlot:setMarginTop((size.slot + 6) / 2)
+        local content = { width = size.slot - 2, height = size.slot - 2 }
+        forEachEquipmentAssignSlot(function(slot)
+            slot:setSize({ width = size.slot, height = size.slot })
+            slot.slotIcon:setSize(content)
+            slot.equippedItem:setSize(content)
+        end)
+    end
+
+    local index = g_settings.getNumber('equipmentAssignSize')
+    if not sizes[index] then index = 2 end
+    selector:setValue(index)
+    resize(index)
+    selector.onValueChange = function(_, selected)
+        resize(selected)
+        g_settings.set('equipmentAssignSize', selected)
+    end
+end
+
 function openEquipmentAssignWindow(button)
     if not button then return end
     if closeAllAssignWindows then closeAllAssignWindows('equipment') end
@@ -1929,6 +1962,7 @@ function openEquipmentAssignWindow(button)
     equipmentAssignButton = button
     equipmentAssignWindow = g_ui.loadUI('/modules/game_actionbar/assign_equipment', g_ui.getRootWidget())
     if equipmentAssignWindow then
+        setupEquipmentAssignSize(equipmentAssignWindow)
         equipmentAssignWindow:raise()
         equipmentAssignWindow:focus()
     end

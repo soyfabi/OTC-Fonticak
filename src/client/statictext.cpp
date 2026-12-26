@@ -44,12 +44,18 @@ void StaticText::drawText(const Point& dest, const Rect& parentRect)
 Rect StaticText::getDrawRect(const Point& dest, const Rect& parentRect)
 {
     Size textSize = m_cachedText.getTextSize();
-    // Offset the entire speech block to the right of the creature information.
-    // Keep its bottom anchored so additional lines grow upward.
-    constexpr int speechOffsetX = 52;
-    constexpr int speechOffsetY = 9;
-    Rect rect = Rect(dest.x + speechOffsetX - (textSize.width() / 2),
-        dest.y + speechOffsetY - textSize.height(), textSize);
+    if (m_mode == Otc::MessageNone) {
+        // Tile labels and timers still receive their original tile coordinates.
+        Rect rect(dest.x + 52 - textSize.width() / 2, dest.y + 9 - textSize.height(), textSize);
+        rect.bind(parentRect);
+        return rect;
+    }
+
+    // A two-line message starts three text pixels below the information
+    // anchor. Additional lines grow upward without moving the last line.
+    const auto& font = m_cachedText.getFont();
+    const int twoLines = 2 * font->getGlyphHeight() + font->getGlyphSpacing().height() + font->getYOffset();
+    Rect rect(dest.x - textSize.width() / 2, dest.y + 3 + twoLines - textSize.height(), textSize);
     rect.bind(parentRect);
 
     return rect;

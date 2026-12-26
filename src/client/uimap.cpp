@@ -220,12 +220,8 @@ std::vector<Rect> UIMap::getSpeechTextRects()
             || !m_mapView->isInRange(text->getPosition()))
             continue;
 
-        // Match MapView::drawForeground, then convert back to UI coordinates.
-        auto point = m_mapView->transformPositionTo2D(text->getPosition()) - m_mapView->m_posInfo.drawOffset;
-        point.x *= m_mapView->m_posInfo.horizontalStretchFactor;
-        point.y *= m_mapView->m_posInfo.verticalStretchFactor;
-        point += m_mapviewRect.topLeft();
-        const auto rect = text->getDrawRect(point.scale(textScale), m_mapviewRect);
+        const auto point = m_mapView->getSpeechAnchor(text->getPosition(), m_mapviewRect);
+        const auto rect = text->getDrawRect(point, m_mapviewRect);
         rects.emplace_back(std::lround(rect.x() * uiScale), std::lround(rect.y() * uiScale),
             std::ceil(rect.width() * uiScale), std::ceil(rect.height() * uiScale));
     }

@@ -268,18 +268,21 @@ void Creature::drawInformation(const MapPosInfo& mapRect, const Point& dest, con
         return;
     }
 
-    const auto displacementX = g_game.getFeature(Otc::GameNegativeOffset) ? 0 : getDisplacementX();
+    // With negative offsets, anchor the name and bars a quarter tile left
+    // of center. Keep this in map units so zoom scales the offset once.
+    const bool useTileAnchor = g_game.getFeature(Otc::GameNegativeOffset);
+    const int anchorX = useTileAnchor ? g_gameConfig.getSpriteSize() / 4 : 16 - getDisplacementX();
     const auto displacementY = g_game.getFeature(Otc::GameNegativeOffset) ? 0 : getDisplacementY();
 
     const auto& parentRect = mapRect.rect;
     // Keep the name and its bars above the outfit as one group. Apply this
     // in map coordinates so the clearance follows the map zoom.
-    constexpr int informationClearance = 10;
-    auto creatureOffset = Point(16 - displacementX, -displacementY - informationClearance) + getDrawOffset();
+    auto creatureOffset = Point(anchorX, -displacementY - MapPosInfo::informationClearance) + getDrawOffset();
     if (m_outfit.isCreature() && m_outfit.hasMount()) {
-        // internalDraw translates the mount destination before ThingType::draw
-        // applies its displacement. Keep the information on the same anchor.
-        creatureOffset -= getMountThingType()->getDisplacement();
+        // Follow the mount vertically. With negative offsets, names and bars
+        // keep their horizontal tile anchor regardless of the mount's artwork.
+        const auto mountOffset = getMountThingType()->getDisplacement();
+        creatureOffset -= Point(useTileAnchor ? 0 : mountOffset.x, mountOffset.y);
     }
 
     Point p = dest - mapRect.drawOffset;

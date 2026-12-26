@@ -282,8 +282,10 @@ void DrawPool::release() {
             objs.clear();
         m_objectsFlushed.clear();
 
-        // Vulkan: publish blit dest/src even when content hash is unchanged.
+        // A cached map can move or resize without changing any of its tiles.
         SpinLock::Guard guard(m_threadLock);
+        if (isType(DrawPoolType::MAP) && (m_vkFbDest != m_vkPendingFbDest || m_vkFbSrc != m_vkPendingFbSrc))
+            m_cachedBlitChanged.store(true, std::memory_order_relaxed);
         m_vkFbDest = m_vkPendingFbDest;
         m_vkFbSrc = m_vkPendingFbSrc;
         m_vkMapHole = m_vkPendingMapHole;
@@ -294,6 +296,7 @@ void DrawPool::release() {
 
     SpinLock::Guard guard(m_threadLock);
 
+    m_cachedBlitChanged.store(false, std::memory_order_relaxed);
     m_vkFbDest = m_vkPendingFbDest;
     m_vkFbSrc = m_vkPendingFbSrc;
     m_vkMapHole = m_vkPendingMapHole;

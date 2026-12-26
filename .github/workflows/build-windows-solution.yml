@@ -96,6 +96,10 @@ jobs:
           Copy-Item $dll.FullName -Destination $out
         }
 
+    - name: Include FFmpeg for MKV and AVI export
+      shell: pwsh
+      run: ./.github/scripts/package-ffmpeg.ps1 -ArtifactDir ./artifacts
+
     - uses: actions/upload-artifact@v4
       with:
         name: otclient-${{ matrix.buildtype }}
