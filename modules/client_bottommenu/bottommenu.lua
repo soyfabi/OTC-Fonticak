@@ -3,6 +3,7 @@ local calendarWindow
 local activeScheduleEvent
 local upcomingScheduleEvent
 local scheduleTimer
+local boundaryTimer
 local calendarCurrentMonth
 local calendarPrevButton
 local calendarNextButton
@@ -75,6 +76,7 @@ end
 
 function terminate()
     removeEvent(scheduleTimer)
+    if boundaryTimer then removeEvent(boundaryTimer) end
     bottomMenu:destroy()
     if calendarWindow then
         onClickCloseCalendar()
@@ -93,6 +95,10 @@ function hide()
 end
 
 function show()
+    if boundaryTimer then
+        removeEvent(boundaryTimer)
+        boundaryTimer = nil
+    end
     if tipIndex and bottomMenu:isHidden() then
         showRandomTip()
     end
@@ -140,10 +146,10 @@ local palette = {
 }
 local events = {}
 local monthOffset = 0
-local serverOffset
+local serverOffsetMs
 local lastDay
 local function now()
-    if serverOffset then return os.date('!*t', os.time() + serverOffset) end
+    if serverOffsetMs then return os.date('!*t', math.floor((g_clock.millis() + serverOffsetMs) / 1000)) end
     return os.date('*t')
 end
 
@@ -211,7 +217,7 @@ end
 
 local function updateClock(today)
     calendarCurrentDate:setText(string.format('%04d-%02d-%02d, %02d:%02d %s',
-        today.year, today.month, today.day, today.hour, today.min, serverOffset and 'Server' or 'Local'))
+        today.year, today.month, today.day, today.hour, today.min, serverOffsetMs and 'Server' or 'Local'))
 end
 
 function reloadEventsSchedulerCurrentPage()
@@ -264,14 +270,55 @@ function onClickOnCalendar()
 end
 
 function onClickCloseCalendar()
-    if not calendarWindow then return end
+    if not calendarWindow or calendarWindow:isHidden() then return end
     calendarWindow:hide()
     calendarWindow:lower()
     g_keyboard.unbindKeyPress('Escape', onClickCloseCalendar)
 end
 
+function updateScheduleHighlight()
+    if boundaryTimer then
+        removeEvent(boundaryTimer)
+        boundaryTimer = nil
+    end
+    if not g_game.isOnline() then return end
+    local panel = modules.game_mainpanel
+    local button = panel and panel.getButton and panel.getButton('eventScheduleButton')
+    if not button then return end
+
+    local clockMs = serverOffsetMs and g_clock.millis() + serverOffsetMs or os.time() * 1000
+    local clock = math.floor(clockMs / 1000)
+    local active = false
+    local nextChange
+    for _, event in ipairs(events) do
+        if not event.daily then
+            if event.startClock and event.endClock then
+                if clock >= event.startClock and clock < event.endClock then active = true end
+                local boundary = clock < event.startClock and event.startClock or event.endClock
+                if boundary > clock and (not nextChange or boundary < nextChange) then
+                    nextChange = boundary
+                end
+            else
+                -- Legacy EVT1 only provides dates. Its default server save is 10:00.
+                local day = serverOffsetMs and key(os.date('!*t', clock - 10 * 3600)) or key(now())
+                if day >= event.start and (day < event.finish or day == event.start) then active = true end
+            end
+        end
+    end
+    button:getChildById('highlight'):setVisible(active)
+    button:getChildById('brightButton'):setVisible(active)
+    -- The regular calendar tick handles later boundaries and XML reloads.
+    if nextChange and nextChange * 1000 - clockMs <= 60000 then
+        boundaryTimer = scheduleEvent(function()
+            boundaryTimer = nil
+            updateScheduleHighlight()
+        end, nextChange * 1000 - clockMs)
+    end
+end
+
 function tickSchedule()
-    if bottomMenu:isHidden() then return end
+    if bottomMenu:isHidden() and not g_game.isOnline() then return end
+    updateScheduleHighlight()
     local today = now()
     if lastDay ~= key(today) then
         refreshSummary(today)
@@ -283,7 +330,8 @@ function tickSchedule()
 end
 
 function setServerSchedule(clock, rows, boosted)
-    serverOffset = clock and clock - os.time() or nil
+    -- Use the same monotonic clock as scheduleEvent, independent of local clock changes.
+    serverOffsetMs = clock and clock * 1000 - g_clock.millis() or nil
     events = {}
     local today = now()
     for index, row in ipairs(rows or {}) do
@@ -292,6 +340,7 @@ function setServerSchedule(clock, rows, boosted)
             local colors = palette[row.color] or palette.green
             events[#events + 1] = {
                 start = start, finish = finish, name = row.name, description = row.description or '',
+                startClock = row.startClock, endClock = row.endClock,
                 active = color(row.colorlight, colors[1]), inactive = color(row.colordark, colors[2]),
                 priority = tonumber(row.displaypriority) or 100, index = index, season = row.isseasonal
             }
@@ -313,6 +362,7 @@ function setServerSchedule(clock, rows, boosted)
         end
     end
     refreshSummary(today)
+    updateScheduleHighlight()
     if calendarWindow and calendarWindow:isVisible() then reloadEventsSchedulerCurrentPage() end
 end
 

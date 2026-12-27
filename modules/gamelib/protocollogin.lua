@@ -109,6 +109,7 @@ function ProtocolLogin:sendLoginPacket()
         msg:addU32(signature)
         if self.accountName == '' and self.accountPassword == FONTICAK_LOGIN_BOOSTED_REQUEST then
             msg:addU32(0x31545645) -- "EVT1" on the wire
+            msg:addU32(0x454D4954) -- "TIME": request exact server-local event boundaries
         end
     end
 
@@ -209,18 +210,25 @@ function ProtocolLogin:onRecv(msg)
             self:parseBoostedLoginInfo(msg)
         elseif opcode == LoginServerEventSchedule then
             local clock = msg:getU32()
-            local showBoosted = msg:getU8() == 1
+            local flags = msg:getU8()
+            local showBoosted = flags % 2 == 1
+            local hasTimes = flags >= 2
             local events = {}
             while msg:getU8() == 1 do
                 if #events >= 96 then
                     self:disconnect()
                     return
                 end
-                events[#events + 1] = {
+                local event = {
                     startdate = msg:getString(), enddate = msg:getString(),
                     name = msg:getString(), description = msg:getString(),
                     color = msg:getString(), displaypriority = msg:getU8()
                 }
+                if hasTimes then
+                    event.startClock = msg:getU32()
+                    event.endClock = msg:getU32()
+                end
+                events[#events + 1] = event
             end
             signalcall(self.onEventSchedule, self, clock, events, showBoosted)
         else
