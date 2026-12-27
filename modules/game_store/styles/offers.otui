@@ -57,6 +57,25 @@ CreatureLabel < Panel
     anchors.left: prev.right
     text-align: bottomleft
 
+StoreGridFrame < UIWidget
+  anchors.fill: parent
+  margin: 2
+  image-source: /images/ui/2pixel-up-frame-borderimage
+  image-border: 2
+  phantom: true
+
+StoreGridCaption < Label
+  anchors.horizontalCenter: parent.horizontalCenter
+  anchors.top: parent.top
+  margin-top: 69
+  size: 65 28
+  text-align: center
+  text-offset: 0 0
+  text-wrap: false
+  text-auto-resize: false
+  font: $var-cip-font
+  phantom: true
+
 GeneralOffersPanel < Panel
   id: generalOffersPanel
   anchors.top: parent.top
@@ -84,15 +103,22 @@ GeneralOffersPanel < Panel
       margin-top: 2
       margin-right: 2
       margin-left: 2
-      size: 260 20
+      size: 204 20
       text-align: center
       text-offset: -8 0
       @onSetup: |
         self:addOption("Show All")
       @onOptionChange: modules.game_store.Offers:refreshOptions(self:getId(), self:getCurrentOption())
+    Button
+      id: viewToggle
+      anchors.left: customOptions.right
+      anchors.top: customOptions.top
+      margin-left: 2
+      size: 54 20
+      @onClick: modules.game_store.Offers:toggleView()
     ComboBox
       id: normalOptions
-      anchors.left: customOptions.right
+      anchors.left: viewToggle.right
       anchors.right: parent.right
       anchors.top: parent.top
       margin-top: 2
