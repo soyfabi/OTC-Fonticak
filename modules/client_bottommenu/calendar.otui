@@ -1,5 +1,6 @@
 CalendarGrid < MiniQtWindow
-  size: 780 575
+  size: 780 566
+  id: eventSchedule
 
   Label
     !text: tr('Event Schedule')
@@ -14,7 +15,7 @@ CalendarGrid < MiniQtWindow
 
   BordedMiniWidget
     id: calendarWidget
-    size: 754 433
+    size: 748 426
     margin-top: 59
     anchors.top: parent.top
     anchors.horizontalCenter: parent.horizontalCenter
@@ -25,9 +26,9 @@ CalendarGrid < MiniQtWindow
       &disableLeftBright: true
       anchors.top: parent.top
       anchors.left: parent.left
-      margin-left: 2
-      margin-top: 2
-      width: 107
+      margin-left: 0
+      margin-top: 0
+      width: 106
 
     CalendarWeekDays
       id: row2
@@ -81,13 +82,14 @@ CalendarGrid < MiniQtWindow
     id: calendarCurrentMonth
     anchors.horizontalCenter: parent.horizontalCenter
     anchors.top: parent.top
-    !text: tr('September 2023')
-    margin-top: 28
+    text-auto-resize: true
+    margin-top: 32
     height: 16
     text-align: center
 
   PreviousQtButton
     id: calendarPrevButton
+    size: 20 20
     anchors.verticalCenter: calendarCurrentMonth.verticalCenter
     anchors.right: calendarCurrentMonth.left
     margin-right: 10
@@ -95,6 +97,7 @@ CalendarGrid < MiniQtWindow
 
   NextQtButton
     id: calendarNextButton
+    size: 20 20
     anchors.verticalCenter: calendarCurrentMonth.verticalCenter
     anchors.left: calendarCurrentMonth.right
     margin-left: 10
@@ -104,7 +107,7 @@ CalendarGrid < MiniQtWindow
     id: calendarCurrentDate
     anchors.right: parent.right
     anchors.verticalCenter: calendarCurrentMonth.verticalCenter
-    !text: '2023-11-23, 11:23 CET'
+    text-auto-resize: true
     margin-right: 16
     height: 16
     text-align: right
@@ -132,4 +135,5 @@ CalendarGrid < MiniQtWindow
     anchors.top: prev.bottom
     margin-top: 10
     width: 43
+    height: 20
     @onClick: modules.client_bottommenu.onClickCloseCalendar()

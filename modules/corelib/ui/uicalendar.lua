@@ -48,7 +48,7 @@ function UICalendar:onSetup()
     end
 end
 
-function UICalendar:addScheduleEvent(event, active, onClick)
+function UICalendar:addScheduleEvent(event, active, onClick, boundary)
     local content = self:getChildById('content')
     if not content then
         return
@@ -85,16 +85,16 @@ function UICalendar:addScheduleEvent(event, active, onClick)
     widget:setSpecialToolTip(special)
 
     widget.text = widget:getChildById('text')
-    local eventText = event.name
-    if event.firstDay or event.lastDay then
-        eventText = "* " .. eventText
-        if string.len(eventText) >= 11 then
-            eventText = string.sub(eventText, 1, 14) .. "..."
-        end
-    elseif string.len(eventText) >= 10 then
-        eventText = string.sub(eventText, 1, 13) .. "..."
-    end
+    local eventText = (boundary and '* ' or '') .. event.name
     widget.text:setText(eventText)
+    local limit = 100
+    if widget.text:getTextSize().width > limit then
+        eventText = eventText:sub(1, 22)
+        repeat
+            eventText = eventText:sub(1, -2)
+            widget.text:setText(eventText .. '...')
+        until #eventText == 0 or widget.text:getTextSize().width <= limit
+    end
     if active then
         widget.text:setOpacity(1.0)
     else

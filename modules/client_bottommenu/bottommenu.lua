@@ -2,17 +2,12 @@ local bottomMenu
 local calendarWindow
 local activeScheduleEvent
 local upcomingScheduleEvent
-local eventSchedulerYears
+local scheduleTimer
 local calendarCurrentMonth
 local calendarPrevButton
 local calendarNextButton
 local calendarCurrentDate
 local showOffWindow
-
-local eventSchedulerTimestamp
-local eventSchedulerCalendar
-local eventSchedulerCalendarYearIndex
-local eventSchedulerCalendarMonth
 
 local boostedWindow
 local creaturePanel
@@ -55,8 +50,7 @@ function init()
     activeScheduleEvent = bottomMenu:recursiveGetChildById('activeScheduleEvent')
     upcomingScheduleEvent = bottomMenu:recursiveGetChildById('upcomingScheduleEvent')
     upcomingScheduleEvent:recursiveGetChildById('fill'):setOn(false)
-    eventSchedulerCalendarYearIndex = 1
-    eventSchedulerCalendarMonth = tonumber(os.date("%m"))
+    scheduleTimer = cycleEvent(tickSchedule, 60000)
 
     boostedWindow = bottomMenu:recursiveGetChildById('boostedWindow')
     creaturePanel = boostedWindow:recursiveGetChildById('creaturePanel')
@@ -80,6 +74,7 @@ function init()
 end
 
 function terminate()
+    removeEvent(scheduleTimer)
     bottomMenu:destroy()
     if calendarWindow then
         onClickCloseCalendar()
@@ -104,6 +99,7 @@ function show()
     bottomMenu:show()
     bottomMenu:raise()
     bottomMenu:focus()
+    tickSchedule()
 end
 
 -- @ Store showoff
@@ -135,399 +131,191 @@ function setShowOffData(data)
     end
 end
 
--- @ Calendar/Events scheduler
-function onClickOnCalendar()
-    if eventSchedulerYears == nil or #eventSchedulerYears == 0 then
-        return
-    end
+-- Use civil dates for comparisons. Noon avoids DST transitions when normalizing
+-- the leading and trailing days of each six-week page.
+local palette = {
+    green = {'#317500', '#245500'}, orange = {'#ce4b00', '#913400'},
+    gold = {'#987000', '#715200'}, red = {'#d92e00', '#942000'},
+    blue = {'#216191', '#18456a'}
+}
+local events = {}
+local monthOffset = 0
+local serverOffset
+local lastDay
+local function now()
+    if serverOffset then return os.date('!*t', os.time() + serverOffset) end
+    return os.date('*t')
+end
 
+local function dateAt(year, month, day)
+    return os.date('*t', os.time{year = year, month = month, day = day, hour = 12})
+end
+
+local function key(date)
+    return date.year * 10000 + date.month * 100 + date.day
+end
+
+local function parseDay(value)
+    if type(value) == 'number' and value >= 0 and value <= 4294967295 then
+        return key(os.date('*t', value))
+    end
+    if type(value) ~= 'string' then return end
+    local y, m, d = value:match('^(%d%d%d%d)%-(%d%d)%-(%d%d)$')
+    if not y then return end
+    y, m, d = tonumber(y), tonumber(m), tonumber(d)
+    if y < 1971 or y > 2099 or m < 1 or m > 12 or d < 1 or d > 31 then return end
+    local date = dateAt(y, m, d)
+    if date.day == d then return key(date) end
+end
+
+local function color(value, fallback)
+    local hex = type(value) == 'string' and value:match('^#?(%x%x%x%x%x%x)$')
+    return hex and '#' .. hex or fallback
+end
+
+local function fillDay(widget, date, active, summary)
+    widget:clearEvents()
+    widget:recursiveGetChildById('fill'):setOn(active)
+    if not summary then
+        widget:recursiveGetChildById('dayAndSeason'):setOn(true)
+        local label = widget:recursiveGetChildById('day')
+        label:setOn(true)
+        label:setWidth(24)
+        label:setText(tostring(date.day))
+    end
+    local id = key(date)
+    local matches = {}
+    for _, event in ipairs(events) do
+        if event.start <= id and event.finish >= id then
+            matches[#matches + 1] = event
+        end
+    end
+    for i, event in ipairs(matches) do
+        if i == 3 and #matches > 3 then
+            local names = {}
+            for j = i, #matches do names[#names + 1] = matches[j].name end
+            event = {name = '+' .. #names .. ' more', description = table.concat(names, '\n'),
+                     active = '#585858', inactive = '#505050'}
+        end
+        widget:addScheduleEvent(event, active, summary and onClickOnCalendar or nil,
+                                not event.daily and (id == event.start or id == event.finish))
+        if i == 3 then break end
+    end
+end
+
+local function refreshSummary(today)
+    lastDay = key(today)
+    fillDay(activeScheduleEvent, today, true, true)
+    fillDay(upcomingScheduleEvent, dateAt(today.year, today.month, today.day + 1), false, true)
+end
+
+local function updateClock(today)
+    calendarCurrentDate:setText(string.format('%04d-%02d-%02d, %02d:%02d %s',
+        today.year, today.month, today.day, today.hour, today.min, serverOffset and 'Server' or 'Local'))
+end
+
+function reloadEventsSchedulerCurrentPage()
+    local today = now()
+    local first = dateAt(today.year, today.month + monthOffset, 1)
+    local leading = (first.wday + 5) % 7
+    for i = 0, 41 do
+        local date = dateAt(first.year, first.month, 1 + i - leading)
+        local column = calendarWindow:recursiveGetChildById('row' .. ((i + 1) % 7))
+        local cell = column:getChildById('line' .. math.floor(i / 7))
+        fillDay(cell, date, date.month == first.month, false)
+    end
+    calendarCurrentMonth:setText(os.date('%B %Y', os.time(first)))
+    calendarPrevButton:setEnabled(monthOffset > -1)
+    calendarNextButton:setEnabled(monthOffset < 11)
+    updateClock(today)
+end
+
+function onClickOnPreviousCalendar()
+    monthOffset = math.max(-1, monthOffset - 1)
+    reloadEventsSchedulerCurrentPage()
+end
+
+function onClickOnNextCalendar()
+    monthOffset = math.min(11, monthOffset + 1)
+    reloadEventsSchedulerCurrentPage()
+end
+
+function onClickOnCalendar()
     if not calendarWindow then
         g_ui.importStyle('calendar')
         calendarWindow = g_ui.createWidget('CalendarGrid', rootWidget)
-        calendarCurrentMonth = calendarWindow:recursiveGetChildById('calendarCurrentMonth')
-        calendarCurrentDate = calendarWindow:recursiveGetChildById('calendarCurrentDate')
-        calendarPrevButton = calendarWindow:recursiveGetChildById('calendarPrevButton')
-        calendarNextButton = calendarWindow:recursiveGetChildById('calendarNextButton')
-        if eventSchedulerTimestamp then
-            setEventsSchedulerTimestamp(eventSchedulerTimestamp)
-        end
+        calendarCurrentMonth = calendarWindow.calendarCurrentMonth
+        calendarCurrentDate = calendarWindow.calendarCurrentDate
+        calendarPrevButton = calendarWindow.calendarPrevButton
+        calendarNextButton = calendarWindow.calendarNextButton
+    elseif calendarWindow:isVisible() then
+        calendarWindow:raise()
+        return
     end
-
+    monthOffset = 0
     calendarWindow:show()
     calendarWindow:raise()
     calendarWindow:centerIn('parent')
     calendarWindow:removeAnchor(AnchorHorizontalCenter)
     calendarWindow:removeAnchor(AnchorVerticalCenter)
     reloadEventsSchedulerCurrentPage()
-
     g_keyboard.bindKeyPress('Escape', onClickCloseCalendar)
+    if EnterGame then EnterGame.requestSchedule() end
 end
 
 function onClickCloseCalendar()
+    if not calendarWindow then return end
     calendarWindow:hide()
     calendarWindow:lower()
-
     g_keyboard.unbindKeyPress('Escape', onClickCloseCalendar)
 end
 
-function setEventsSchedulerTimestamp(time)
-    eventSchedulerTimestamp = time
-    if calendarCurrentDate then
-        calendarCurrentDate:setText(os.date("%Y-%m-%d, %H:%M CET", eventSchedulerTimestamp))
+function tickSchedule()
+    if bottomMenu:isHidden() then return end
+    local today = now()
+    if lastDay ~= key(today) then
+        refreshSummary(today)
+        if calendarWindow and calendarWindow:isVisible() then reloadEventsSchedulerCurrentPage() end
+    elseif calendarWindow and calendarWindow:isVisible() then
+        updateClock(today)
     end
+    if EnterGame then EnterGame.requestSchedule() end
 end
 
-function getCalendarEventWidgetByDay(day, month, year, weekOffset, forceLine)
-    local weekIndex = getDayOfWeek(day, month, year)
-    local row = calendarWindow:recursiveGetChildById('row' .. weekIndex)
-    if not row then
-        return nil
+function setServerSchedule(clock, rows, boosted)
+    serverOffset = clock and clock - os.time() or nil
+    events = {}
+    local today = now()
+    for index, row in ipairs(rows or {}) do
+        local start, finish = parseDay(row.startdate), parseDay(row.enddate)
+        if start and finish and finish >= start and type(row.name) == 'string' then
+            local colors = palette[row.color] or palette.green
+            events[#events + 1] = {
+                start = start, finish = finish, name = row.name, description = row.description or '',
+                active = color(row.colorlight, colors[1]), inactive = color(row.colordark, colors[2]),
+                priority = tonumber(row.displaypriority) or 100, index = index, season = row.isseasonal
+            }
+        end
     end
-
-    local lineIndex = nil
-    if forceLine ~= nil then
-        lineIndex = forceLine
-    else
-        lineIndex = (math.floor(((weekOffset + day) - 1) / 7))
+    table.sort(events, function(a, b)
+        if a.priority == b.priority then return a.index < b.index end
+        return a.priority < b.priority
+    end)
+    if boosted and pendingBoostedData then
+        for _, kind in ipairs({'creature', 'boss'}) do
+            local entry = pendingBoostedData[kind]
+            if entry and entry.name then
+                local colors = kind == 'boss' and palette.gold or palette.green
+                events[#events + 1] = {start = key(today), finish = key(today), daily = true,
+                    name = entry.name, description = 'Boosted ' .. kind .. ' of the day.',
+                    active = colors[1], inactive = colors[2]}
+            end
+        end
     end
-    local line = row:recursiveGetChildById('line' .. lineIndex)
-    if not line then
-        return nil
-    end
-
-    return line
+    refreshSummary(today)
+    if calendarWindow and calendarWindow:isVisible() then reloadEventsSchedulerCurrentPage() end
 end
 
-function reloadEventsSchedulerCurrentPage()
-    local firstDayOffset = getDayOfWeek(1)
-    if firstDayOffset == 0 then
-        firstDayOffset = 7
-    end
-    local weekOffset = firstDayOffset - 1
-
-    -- Days before the day 1 of this month
-    if weekOffset > 0 then
-        local previousYearIndex = eventSchedulerCalendarYearIndex
-        local previousMonth = eventSchedulerCalendarMonth
-        if previousMonth == 1 then
-            previousYearIndex = previousYearIndex - 1
-            previousMonth = 12
-        else
-            previousMonth = previousMonth - 1
-        end
-        if previousYearIndex >= 0 then
-            local previousDays = eventSchedulerYears[previousYearIndex][previousMonth]
-            local amountsLeft = weekOffset
-            local i = #previousDays
-            while (amountsLeft > 0) do
-                local widget = getCalendarEventWidgetByDay(i, previousMonth, tonumber(os.date("%Y", os.time())) +
-                    (previousYearIndex - 1), weekOffset, 0)
-                if widget then
-                    widget:clearEvents()
-                    widget.dayOfTheWeek = i
-                    widget:recursiveGetChildById('dayAndSeason'):setOn(true)
-                    widget:recursiveGetChildById('day'):setText(i)
-                    widget:recursiveGetChildById('day'):setWidth(string.len(
-                        widget:recursiveGetChildById('day'):getText()) * 10)
-                    widget:recursiveGetChildById('fill'):setOn(false)
-                    for _, event in ipairs(previousDays[i]) do
-                        widget:addScheduleEvent(event, false, nil)
-                    end
-                end
-                amountsLeft = amountsLeft - 1
-                i = i - 1
-            end
-        end
-    end
-
-    -- Days after the last day of this month
-    local days = eventSchedulerYears[eventSchedulerCalendarYearIndex][eventSchedulerCalendarMonth]
-    local lastDayOffset = getDayOfWeek(#days)
-    if lastDayOffset == 0 then
-        lastDayOffset = 7
-    end
-    local nextWeekOffset = 7 - lastDayOffset
-    local nextYearIndex = eventSchedulerCalendarYearIndex
-    local nextMonth = eventSchedulerCalendarMonth
-    if nextMonth == 12 then
-        nextYearIndex = nextYearIndex + 1
-        nextMonth = 1
-    else
-        nextMonth = nextMonth + 1
-    end
-    if nextYearIndex <= 2 then
-        local nextDays = eventSchedulerYears[nextYearIndex][nextMonth]
-        local amountsLeft = nextWeekOffset
-        local i = 1
-        local forceLine = 4
-        if firstDayOffset >= 5 then
-            forceLine = 5
-        end
-        if firstDayOffset <= 5 then
-            amountsLeft = amountsLeft + 7
-        end
-        while (amountsLeft > 0) do
-            if forceLine == 4 and amountsLeft == 7 then
-                forceLine = 5
-            end
-            local widget = getCalendarEventWidgetByDay(i, nextMonth,
-                tonumber(os.date("%Y", os.time())) + (nextYearIndex - 1), nextWeekOffset, forceLine)
-            if widget then
-                widget:clearEvents()
-                widget.dayOfTheWeek = i
-                widget:recursiveGetChildById('dayAndSeason'):setOn(true)
-                widget:recursiveGetChildById('day'):setText(i)
-                widget:recursiveGetChildById('day'):setWidth(
-                    string.len(widget:recursiveGetChildById('day'):getText()) * 10)
-                widget:recursiveGetChildById('fill'):setOn(false)
-                for _, event in ipairs(nextDays[i]) do
-                    widget:addScheduleEvent(event, false, nil)
-                end
-            end
-            amountsLeft = amountsLeft - 1
-            i = i + 1
-        end
-    end
-
-    for day, events in ipairs(days) do
-        local widget = getCalendarEventWidgetByDay(day, nil, nil, weekOffset, nil)
-        if widget then
-            widget:clearEvents()
-            widget.dayOfTheWeek = day
-            widget:recursiveGetChildById('dayAndSeason'):setOn(true)
-            widget:recursiveGetChildById('day'):setText(tr(day))
-            widget:recursiveGetChildById('day'):setWidth(string.len(widget:recursiveGetChildById('day'):getText()) * 10)
-            widget:recursiveGetChildById('fill'):setOn(true)
-            for _, event in ipairs(events) do
-                widget:addScheduleEvent(event, true, nil)
-            end
-        end
-    end
-
-    calendarCurrentMonth:setText(os.date("%B", os.time {
-        year = 2023,
-        month = eventSchedulerCalendarMonth,
-        day = 1
-    }) .. " " .. (tonumber(os.date("%Y", os.time())) + (eventSchedulerCalendarYearIndex - 1)))
-end
-
-function reloadEventsSchedulerCalender()
-    eventSchedulerYears = {}
-    table.insert(eventSchedulerYears, createCalendar(tonumber(os.date("%Y", os.time()))))
-    table.insert(eventSchedulerYears, createCalendar(tonumber(os.date("%Y", os.time())) + 1))
-
-    if eventSchedulerCalendar == nil or #eventSchedulerCalendar == 0 then
-        return
-    end
-
-    for _, info in ipairs(eventSchedulerCalendar) do
-        local days = getCalendarDays(info.startdate, info.enddate)
-        for index, day in ipairs(days) do
-            table.insert(day, {
-                active = (info.colorlight .. "ff"),
-                inactive = (info.colordark .. "ff"),
-                description = info.description,
-                priority = info.displaypriority,
-                season = info.isseasonal,
-                name = info.name,
-                special = info.specialevent,
-                firstDay = index == 1,
-                lastDay = index == #days
-            })
-        end
-    end
-
-    activeScheduleEvent:clearEvents()
-    local currentDay = getCalendarDays(os.time(), os.time())
-    if #currentDay > 0 then
-        for _, event in ipairs(currentDay[1]) do
-            activeScheduleEvent:addScheduleEvent(event, true, onClickOnCalendar)
-        end
-    end
-
-    upcomingScheduleEvent:clearEvents()
-    local nextDay = getCalendarDays(os.time() + 86400, os.time() + 86400)
-    if #nextDay > 0 then
-        for _, event in ipairs(nextDay[1]) do
-            upcomingScheduleEvent:addScheduleEvent(event, false, onClickOnCalendar)
-        end
-    end
-end
-
-function setEventsSchedulerCalender(calender)
-    eventSchedulerCalendar = calender
-    reloadEventsSchedulerCalender()
-end
-
-function createCalendar(year)
-    local calendar = {}
-
-    for month = 1, 12 do
-        calendar[month] = {}
-        local daysInMonth = 31
-        if month == 2 then
-            if (year % 4 == 0 and year % 100 ~= 0) or (year % 400 == 0) then
-                daysInMonth = 29
-            else
-                daysInMonth = 28
-            end
-        elseif month == 4 or month == 6 or month == 9 or month == 11 then
-            daysInMonth = 30
-        end
-
-        for day = 1, daysInMonth do
-            calendar[month][day] = {}
-        end
-    end
-
-    return calendar
-end
-
-function getCalendarDays(startTimestamp, endTimestamp)
-    local currentYear = tonumber(os.date("%Y", os.time()))
-    local startYear = tonumber(os.date("%Y", startTimestamp))
-    local endYear = tonumber(os.date("%Y", endTimestamp))
-    local daysInRange = {}
-
-    if startYear ~= currentYear and startYear ~= (currentYear + 1) then
-        return daysInRange
-    end
-
-    if endYear ~= currentYear and endYear ~= (currentYear + 1) then
-        return daysInRange
-    end
-
-    local startMonth = tonumber(os.date("%m", startTimestamp))
-    local startDay = tonumber(os.date("%d", startTimestamp))
-    local endMonth = tonumber(os.date("%m", endTimestamp))
-    local endDay = tonumber(os.date("%d", endTimestamp))
-
-    if startYear == currentYear then
-        for month = startMonth, endMonth do
-            local startLoop = 1
-            local endLoop = 31
-
-            if month == startMonth then
-                startLoop = startDay
-            end
-
-            if month == endMonth then
-                endLoop = endDay
-            end
-
-            if eventSchedulerYears[1][month] then
-                for day = startLoop, endLoop do
-                    if eventSchedulerYears[1][month][day] then
-                        table.insert(daysInRange, eventSchedulerYears[1][month][day])
-                    end
-                end
-            end
-        end
-    else
-        for month = startMonth, 12 do
-            local startLoop = 1
-            local endLoop = 31
-
-            if month == startMonth then
-                startLoop = startDay
-            end
-
-            if month == endMonth then
-                endLoop = endDay
-            end
-
-            if eventSchedulerYears[1][month] then
-                for day = startLoop, endLoop do
-                    if eventSchedulerYears[1][month][day] then
-                        table.insert(daysInRange, eventSchedulerYears[1][month][day])
-                    end
-                end
-            end
-        end
-        for month = 1, endMonth do
-            local startLoop = 1
-            local endLoop = 31
-
-            if month == startMonth then
-                startLoop = startDay
-            end
-
-            if month == endMonth then
-                endLoop = endDay
-            end
-
-            if eventSchedulerYears[2][month] then
-                for day = startLoop, endLoop do
-                    if eventSchedulerYears[2][month][day] then
-                        table.insert(daysInRange, eventSchedulerYears[2][month][day])
-                    end
-                end
-            end
-        end
-    end
-
-    return daysInRange
-end
-
-function getDayOfWeek(day, month, year)
-    if not year then
-        year = tonumber(os.date("%Y", os.time())) + (eventSchedulerCalendarYearIndex - 1)
-    end
-    if not month then
-        month = eventSchedulerCalendarMonth
-    end
-    local timestamp = os.time {
-        year = year,
-        month = month,
-        day = day
-    }
-    local weekday = tonumber(os.date("%w", timestamp))
-    -- 0: Sunday
-    -- 6: Saturday
-    return weekday
-end
-
-function onClickOnPreviousCalendar()
-    if eventSchedulerCalendarMonth == 1 then
-        if eventSchedulerCalendarYearIndex == 1 then
-            return
-        end
-        eventSchedulerCalendarMonth = 12
-        eventSchedulerCalendarYearIndex = eventSchedulerCalendarYearIndex - 1
-    else
-        eventSchedulerCalendarMonth = eventSchedulerCalendarMonth - 1
-    end
-
-    calendarNextButton:setEnabled(true)
-    if eventSchedulerCalendarYearIndex == 1 and eventSchedulerCalendarMonth == (tonumber(os.date("%m", os.time())) - 1) then
-        calendarPrevButton:setEnabled(false)
-    else
-        calendarPrevButton:setEnabled(true)
-    end
-
-    reloadEventsSchedulerCurrentPage()
-end
-
-function onClickOnNextCalendar()
-    if eventSchedulerCalendarMonth == 12 then
-        if eventSchedulerCalendarYearIndex == 2 then
-            return
-        end
-        eventSchedulerCalendarMonth = 1
-        eventSchedulerCalendarYearIndex = eventSchedulerCalendarYearIndex + 1
-    else
-        eventSchedulerCalendarMonth = eventSchedulerCalendarMonth + 1
-    end
-
-    calendarPrevButton:setEnabled(true)
-    if eventSchedulerCalendarYearIndex == 2 and eventSchedulerCalendarMonth == (tonumber(os.date("%m", os.time())) - 1) then
-        calendarNextButton:setEnabled(false)
-    else
-        calendarNextButton:setEnabled(true)
-    end
-
-    reloadEventsSchedulerCurrentPage()
-end
 
 local function normalizeBoostedData(data)
     if not data then
