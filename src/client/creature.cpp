@@ -268,16 +268,20 @@ void Creature::drawInformation(const MapPosInfo& mapRect, const Point& dest, con
         return;
     }
 
-    // With negative offsets, anchor the name and bars a quarter tile left
-    // of center. Keep this in map units so zoom scales the offset once.
     const bool useTileAnchor = g_game.getFeature(Otc::GameNegativeOffset);
-    const int anchorX = useTileAnchor ? g_gameConfig.getSpriteSize() / 4 : 16 - getDisplacementX();
-    const auto displacementY = g_game.getFeature(Otc::GameNegativeOffset) ? 0 : getDisplacementY();
-
+    const bool followSelectionSquare = useTileAnchor && (isMonster() || isNpc());
     const auto& parentRect = mapRect.rect;
-    // Keep the name and its bars above the outfit as one group. Apply this
-    // in map coordinates so the clearance follows the map zoom.
-    auto creatureOffset = Point(anchorX, -displacementY - MapPosInfo::informationClearance) + getDrawOffset();
+    auto creatureOffset = getDrawOffset();
+    if (followSelectionSquare) {
+        // Follow the selection square, including the outfit's own displacement.
+        // Leave two sprite pixels above it, then scale with the map only once.
+        creatureOffset += Point(g_gameConfig.getSpriteSize() / 2, -2 * g_gameConfig.getSpriteScaleFactor()) - getDisplacement();
+    } else {
+        // Keep the existing player anchor and the legacy protocol placement.
+        const int anchorX = useTileAnchor ? g_gameConfig.getSpriteSize() / 4 : 16 - getDisplacementX();
+        const int displacementY = useTileAnchor ? 0 : getDisplacementY();
+        creatureOffset += Point(anchorX, -displacementY - MapPosInfo::informationClearance);
+    }
     if (m_outfit.isCreature() && m_outfit.hasMount()) {
         // Follow the mount vertically. With negative offsets, names and bars
         // keep their horizontal tile anchor regardless of the mount's artwork.
@@ -310,7 +314,12 @@ void Creature::drawInformation(const MapPosInfo& mapRect, const Point& dest, con
         p.scale(g_app.getCreatureInformationScale());
     }
 
-    auto backgroundRect = Rect(p.x - (15.5), p.y - cropSizeBackGround, 31, 4);
+    // The bar has a fixed screen height, independent of the tile zoom.
+    constexpr int barHeight = 4;
+    if (followSelectionSquare)
+        p.y -= barHeight;
+
+    auto backgroundRect = Rect(p.x - (15.5), p.y - cropSizeBackGround, 31, barHeight);
     auto textRect = Rect(p.x - nameSize.width() / 2.0, p.y - cropSizeText, nameSize);
 
     constexpr int minNameBarSpacing = 2;
