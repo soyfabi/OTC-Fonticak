@@ -1216,8 +1216,11 @@ local scheduleLogin
 local lastScheduleRequest
 
 function EnterGame.requestSchedule()
-	if g_game.isOnline() or not Servers_init or (Services and Services.status) then return end
+	if not Servers_init or (Services and Services.status) then return end
 	local host, server = next(Servers_init)
+	if g_game.isOnline() and G.host then
+		host, server = G.host, Servers_init[G.host]
+	end
 	if not server or tonumber(server.protocol) ~= 860 or g_game.getClientVersion() ~= 860 then return end
 	local now = g_clock.millis()
 	if lastScheduleRequest and now - lastScheduleRequest < 10000 then return end
@@ -1229,7 +1232,7 @@ function EnterGame.requestSchedule()
 			modules.client_bottommenu.setServerSchedule(clock, events, boosted)
 		end
 	end
-	g_game.chooseRsa(host)
+	if not g_game.isOnline() then g_game.chooseRsa(host) end
 	scheduleLogin:fetchBoosted(host, tonumber(server.port) or 7171)
 end
 

@@ -405,6 +405,11 @@ function optionsController:onGameStart()
     refreshOptionsSizes()
     modules.game_interface.setupOptionsMainButton()
     modules.client_options.setupOptionsMainButton()
+    local calendar = addSpecialToggleButton('eventScheduleButton', tr('Event Schedule'), '/images/options/button_empty', function()
+        modules.client_bottommenu.onClickOnCalendar()
+    end)
+    calendar:setIcon('/images/options/calendar')
+    modules.client_bottommenu.updateScheduleHighlight()
 
     optionsController:scheduleEvent(function()
         syncControlButtons(true)
@@ -428,6 +433,7 @@ function optionsController:onGameStart()
 end
 
 function optionsController:onGameEnd()
+    modules.client_bottommenu.onClickCloseCalendar()
     clearButtonAlerts()
     configLoaded = false
 end
