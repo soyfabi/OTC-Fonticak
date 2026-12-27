@@ -1334,7 +1334,11 @@ function Keybind.applyControlButtonTooltip(button, buttonId)
   end
 
   button.hotkeyTooltipBase = base
-  button:setTooltip(Keybind.formatTooltipWithHotkey(base, hotkey[1], hotkey[2]))
+  local tooltip = Keybind.formatTooltipWithHotkey(base, hotkey[1], hotkey[2])
+  if buttonId == 'manageControlButtons' then
+    tooltip = tooltip .. '\n' .. tr('You can also drag buttons on the main panel to reorder them.')
+  end
+  button:setTooltip(tooltip)
 end
 
 function Keybind.syncControlButtonTooltip(button, buttonId)

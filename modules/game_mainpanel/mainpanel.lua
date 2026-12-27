@@ -261,6 +261,119 @@ local function sortOptionsButtons()
     end
 end
 
+local controlDrag
+local buttonsLocked = g_settings.getBoolean('mainpanel_lock_buttons')
+
+local function clearControlDrag()
+    if not controlDrag then return end
+    controlDrag.preview:destroy()
+    controlDrag.marker:destroy()
+    controlDrag = nil
+end
+
+local function controlTarget(button, pos)
+    local panel = button:getParent()
+    if not panel or not panel:containsPoint(pos) then return end
+    local target = panel:getChildByPos(pos)
+    if target and target ~= button and target:isVisible() then
+        return target
+    end
+end
+
+local function beginControlDrag(button)
+    if buttonsLocked or not g_game.isOnline() or button:getParent() ~= optionsController.ui.onPanel.options
+        or not table.find(buttonOrder, button:getId()) then
+        return false
+    end
+    clearControlDrag()
+    local marker = g_ui.createWidget('UIWidget', rootWidget)
+    marker:setPhantom(true)
+    marker:setFocusable(false)
+    marker:setSize('22 22')
+    marker:setImageSource('/images/topbuttons/highlight')
+    marker:hide()
+
+    local preview = g_ui.createWidget('UIWidget', rootWidget)
+    preview:setPhantom(true)
+    preview:setFocusable(false)
+    preview:setSize('20 20')
+    preview:setImageSource(button:getImageSource())
+    preview:setImageClip('0 0 20 20')
+    preview:setOpacity(0.8)
+    controlDrag = { preview = preview, marker = marker }
+    return true
+end
+
+local function moveControlDrag(button, pos)
+    if not controlDrag then return false end
+    controlDrag.preview:setPosition({ x = pos.x - 10, y = pos.y - 10 })
+    local target = controlTarget(button, pos)
+    if target then
+        local at = target:getPosition()
+        controlDrag.marker:setPosition({ x = at.x - 1, y = at.y - 1 })
+    end
+    controlDrag.marker:setVisible(target ~= nil)
+    return true
+end
+
+local function finishControlDrag(button, _, pos)
+    if not controlDrag then return true end
+    clearControlDrag()
+    if not g_game.isOnline() or button:getParent() ~= optionsController.ui.onPanel.options then return true end
+    local target = controlTarget(button, pos)
+    local from = table.find(buttonOrder, button:getId())
+    local to = target and table.find(buttonOrder, target:getId())
+    if from and to then
+        table.insert(buttonOrder, to, table.remove(buttonOrder, from))
+        reorderButtons()
+        saveButtonConfig()
+        if optionPanel then updateDisplayedButtonsList() end
+    end
+    -- Consume cancelled drops too, so releasing never opens a button.
+    return true
+end
+
+local function setButtonsLocked(locked)
+    buttonsLocked = locked
+    g_settings.set('mainpanel_lock_buttons', locked)
+    for _, button in ipairs(optionsController.ui.onPanel.options:getChildren()) do
+        button:setDraggable(not locked)
+    end
+    if optionPanel and optionPanel.lockButtons:isChecked() ~= locked then
+        optionPanel.lockButtons:setChecked(locked)
+    end
+end
+
+local function hideControlButton(button)
+    if button:isDestroyed() or not g_game.isOnline() then return end
+    local id = button:getId()
+    if not buttonConfigs[id] then return end
+    button:setVisible(false)
+    buttonConfigs[id].visible = false
+    table.removevalue(buttonOrder, id)
+    updateDisplayedButtonsList()
+    updateAvailableButtonsList()
+    saveButtonConfig()
+    reloadMainPanelSizes()
+end
+
+local function showControlButtonMenu(button, pos, callback)
+    local menu = g_ui.createWidget('PopupMenu')
+    menu:setGameMenu(true)
+    menu:addOption(tr('Open'), function()
+        if not button:isDestroyed() and g_game.isOnline() then callback() end
+    end)
+    menu:addOption(tr('Hide Button'), function() hideControlButton(button) end)
+    menu:addSeparator()
+    menu:addCheckBox(tr('Lock Buttons'), buttonsLocked, function(_, checked)
+        setButtonsLocked(checked)
+    end)
+    menu:addOption(tr('Manage Control Buttons'), function()
+        modules.client_options.openManageControlButtonsPage()
+    end)
+    menu:display(pos)
+end
+
 local function createButton(id, description, image, callback, special, front, index)
     local panel
     if special then
@@ -293,8 +406,21 @@ local function createButton(id, description, image, callback, special, front, in
     button:setSize('20 20')
     button:setImageSource(image)
     button:setImageClip('0 0 20 20')
+    if not special then
+        button:setDraggable(not buttonsLocked)
+        button.onDragEnter = beginControlDrag
+        button.onDragMove = moveControlDrag
+        button.onDragLeave = finishControlDrag
+    end
     button.onMouseRelease = function(widget, mousePos, mouseButton)
         if widget:containsPoint(mousePos) and mouseButton ~= MouseMidButton then
+            if not special and mouseButton == MouseRightButton then
+                showControlButtonMenu(widget, mousePos, callback)
+                return true
+            end
+            if not special and mouseButton == MouseLeftButton and not widget:isPressed() then
+                return true
+            end
             callback()
             if Keybind.applyControlButtonTooltip then
                 Keybind.applyControlButtonTooltip(widget, id)
@@ -333,6 +459,10 @@ function optionsController:onInit()
 
     if not optionPanel then
         optionPanel = g_ui.loadUI('option_control_buttons', modules.client_options:getPanel())
+        optionPanel.lockButtons:setChecked(buttonsLocked)
+        optionPanel.lockButtons.onCheckChange = function(_, checked)
+            if checked ~= buttonsLocked then setButtonsLocked(checked) end
+        end
         modules.client_options.addButton("Interface", "Control Butt...", optionPanel, function() initControlButtons() end)
         bindControlButtonsPanelEvents()
     end
@@ -388,6 +518,7 @@ function toggleStore()
 end
 
 function optionsController:onTerminate()
+    clearControlDrag()
     clearButtonAlerts()
     if optionPanel then
         optionPanel:destroy()
@@ -433,6 +564,7 @@ function optionsController:onGameStart()
 end
 
 function optionsController:onGameEnd()
+    clearControlDrag()
     modules.client_bottommenu.onClickCloseCalendar()
     clearButtonAlerts()
     configLoaded = false
@@ -724,13 +856,7 @@ function moveToAvailable()
     local optionsPanel = optionsController.ui.onPanel.options
     local button = optionsPanel:getChildById(buttonId)
     if button then
-        button:setVisible(false)
-        buttonConfigs[buttonId].visible = false
-        table.removevalue(buttonOrder, buttonId)
-        updateDisplayedButtonsList()
-        updateAvailableButtonsList()
-        saveButtonConfig()
-        reloadMainPanelSizes()
+        hideControlButton(button)
         displayedList:focusNextChild(KeyboardFocusReason)
     end
 end
@@ -994,6 +1120,7 @@ function syncControlButtons(persist)
 end
 
 function reset()
+    setButtonsLocked(false)
     g_settings.setNode('control_buttons', {})
     buttonConfigs = {}
     buttonOrder = {}
