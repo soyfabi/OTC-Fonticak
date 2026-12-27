@@ -299,6 +299,105 @@ local function getOffersSignature(categoryName, offers, redirect, currentFilter)
 	return table.concat(parts, "|")
 end
 
+local listView = { columns = 1, width = 240, height = 82 }
+local gridView = { columns = 3, width = 79, height = 120 }
+
+local function setGridCaption(label, name)
+	local width = label:getWidth()
+	local function fits(text)
+		label:setText(text)
+		return label:getTextSize().width <= width
+	end
+
+	-- Measure with the caption font so both lines keep the same side margins.
+	name = name:trim():gsub("%s+", " ")
+	if fits(name) then return end
+	local first, second = "", name
+	for pos in name:gmatch("() ") do
+		local prefix = name:sub(1, pos - 1)
+		if not fits(prefix) then break end
+		first, second = prefix, name:sub(pos + 1)
+	end
+	if first == "" then
+		local cut = math.min(#name, width)
+		while cut > 1 and not fits(name:sub(1, cut)) do
+			cut = cut - 1
+		end
+		first, second = name:sub(1, cut), name:sub(cut + 1)
+	end
+	if not fits(second) then
+		local cut = math.min(#second - 1, width)
+		while cut > 0 and not fits(second:sub(1, cut) .. "...") do
+			cut = cut - 1
+		end
+		second = second:sub(1, cut):trim() .. "..."
+	end
+	label:setText(first .. "\n" .. second)
+end
+
+local function setOfferGrid(widget, grid)
+	if grid then
+		widget.listClip = widget:getImageClip()
+		-- Use the unmarked strip of the offer texture, without the list price boxes.
+		widget:setImageClip("78 5 52 70")
+		widget.gridFrame = g_ui.createWidget('StoreGridFrame', widget)
+		widget.gridFrame:lower()
+		widget.listOnly = {}
+		for _, child in ipairs({widget.name, widget.priceOff, widget.price2, widget.coin2, widget.count2}) do
+			if child:isExplicitlyVisible() then
+				table.insert(widget.listOnly, child)
+				child:hide()
+			end
+		end
+		widget.caption = g_ui.createWidget('StoreGridCaption', widget)
+		setGridCaption(widget.caption, widget.offer.name)
+		widget.caption:setColor(widget.name:getColor())
+		local lines = {widget.offer.name}
+		for _, sub in ipairs(widget.offer.offers) do
+			local price = sub.price > 0 and formatMoney(sub.price, ",") or tr("Free")
+			table.insert(lines, string.format("%dx  %s", sub.count, price))
+		end
+		widget:setTooltip(table.concat(lines, "\n"))
+	else
+		widget:setImageClip(widget.listClip)
+		widget.gridFrame:destroy()
+		widget.gridFrame = nil
+		for _, child in ipairs(widget.listOnly) do
+			child:show()
+		end
+		widget.listOnly = nil
+		widget.caption:destroy()
+		widget.caption = nil
+		widget:setTooltip('')
+	end
+	widget.flag:setMarginBottom(grid and 40 or 2)
+	widget.count1:setMarginRight(grid and 6 or 110)
+	widget.count1:setMarginBottom(grid and 98 or 8)
+end
+
+local function applyView(panel, grid)
+	local view = grid and gridView or listView
+	panel.offerView = view
+	panel.optionsMaped.viewToggle:setText(grid and tr("List") or tr("Grid"))
+	panel.optionsMaped.viewToggle:setTooltip(grid and tr("Show offers in a list") or tr("Show three offers per row"))
+	panel.offers:getLayout():setCellSize({width = view.width, height = view.height})
+	panel.offerListScrollBar:setStep(view.height + 2)
+end
+
+function Offers:toggleView()
+	local panel = Offers.displayPanel
+	local grid = panel.offerView == listView
+	g_settings.set("storeGridView", grid)
+	applyView(panel, grid)
+	for _, widget in ipairs(panel.offers:getChildren()) do
+		setOfferGrid(widget, grid)
+	end
+	if Offers.selectedWidget then
+		Offers.step = panel.offers:getChildIndex(Offers.selectedWidget) - 1
+		Offers:gotoRedirect()
+	end
+end
+
 function Offers:configure(categoryName, offers, redirect, sortingType, filters, currentFilter, reasons)
 	local startedAt = g_clock.millis()
 	local configureKey = getOffersSignature(categoryName, offers, redirect, currentFilter)
@@ -318,6 +417,7 @@ function Offers:configure(categoryName, offers, redirect, sortingType, filters, 
 
 	Offers.displayPanel = g_ui.createWidget('GeneralOffersPanel', StoreWindow.contentPanel)
 	Offers.displayPanel:setId(categoryName)
+	applyView(Offers.displayPanel, g_settings.getBoolean("storeGridView", true))
 
 	Offers.offers = offers
 	Offers.redirect = redirect
@@ -620,6 +720,9 @@ function Offers:refreshOffers(displayOffer, redirect, filter)
 		end
 
 		widget.offer = offer
+		if Offers.displayPanel.offerView == gridView then
+			setOfferGrid(widget, true)
+		end
 
 
 		offerCheckBox:addWidget(widget)
@@ -680,7 +783,8 @@ function Offers:gotoRedirect()
 	end
 	local scroll = Offers.displayPanel.offerListScrollBar
 	if scroll then
-		scroll:setValue(Offers.step * 80)
+		local view = Offers.displayPanel.offerView
+		scroll:setValue(math.floor(Offers.step / view.columns) * (view.height + 2))
 	end
 end
 

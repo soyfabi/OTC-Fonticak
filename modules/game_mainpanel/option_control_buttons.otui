@@ -2,6 +2,24 @@ UIWidget
   anchors.fill: parent
   visible: false
 
+  CheckBox
+    id: lockButtons
+    anchors.left: parent.left
+    anchors.verticalCenter: reset.verticalCenter
+    width: 115
+    !text: tr('Lock Buttons')
+    !tooltip: tr('Prevent dragging buttons on the main panel. You can still reorder them here.')
+
+  Label
+    id: dragHint
+    anchors.left: lockButtons.right
+    anchors.verticalCenter: reset.verticalCenter
+    margin-left: 8
+    color: #C0C0C0
+    phantom: false
+    !text: tr('Drag buttons on the main panel to reorder them.')
+    !tooltip: tr('Hold the left mouse button and drag a button to its new position. Right-click a button to see more options.')
+
   OptionsQtButton
     id: reset
     !text: tr('Reset')
@@ -29,6 +47,8 @@ UIWidget
     Label
       id: displayedButtonsLabel
       !text: tr('Displayed Buttons')
+      phantom: false
+      !tooltip: tr('You can also drag buttons on the main panel to reorder them.')
       anchors.top: parent.top
       anchors.left: parent.left
       margin-top: 5
