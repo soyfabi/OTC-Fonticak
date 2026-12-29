@@ -1481,6 +1481,16 @@ function updateHeight()
 	skillsWindow:fitOnParent()
 end
 
+function resetLoyaltyBars()
+	for _, id in ipairs(PROGRESS_BAR_SKILL_IDS) do
+		if isLoyaltySkillWidgetId(id) then
+			local row = skillsWindow:recursiveGetChildById(id)
+			local bar = row and row:getChildById("percent")
+			updateLoyaltySegment(bar, id, skillPercentForBar(skillRawPercents[id]))
+		end
+	end
+end
+
 local function resetLocalSkillSessionState()
 	ExpRating = {}
 	skillRawPercents = {}

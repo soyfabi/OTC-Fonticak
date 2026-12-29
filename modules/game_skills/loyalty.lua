@@ -28,12 +28,12 @@ function updateLoyaltySegment(bar, id, rawPercent)
 	if not segment then return end
 	local pair, levels = getProgress(id)
 	if not pair then
+		segment:hide()
 		if segment.trained then
-			segment.trained = nil
-			segment.limit = nil
-			segment:hide()
 			bar:setPercent(rawPercent or 0)
 		end
+		segment.trained = nil
+		segment.limit = nil
 		return
 	end
 	-- Keep the green part on the actual training scale. Overflow belongs to a
@@ -97,12 +97,7 @@ end
 
 function resetLoyalty()
 	account = nil
-	for _, row in ipairs(button:getParent():getChildren()) do
-		local bar = row:getChildById('percent')
-		if bar and bar.loyaltySegment then
-			bar.loyaltySegment:hide()
-		end
-	end
+	resetLoyaltyBars()
 	button:hide()
 	if window then
 		window:destroy()
