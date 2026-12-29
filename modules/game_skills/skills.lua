@@ -1,6 +1,7 @@
 -- chunkname: @/game_skills/skills.lua
 
 skillsWindow = nil
+local xpGainRateLabel
 skillsButton = nil
 skillsSettings = nil
 
@@ -157,6 +158,8 @@ function init()
 
 	skillsButton = modules.game_mainpanel.addToggleButton("skillsButton", tr("Open Skills Window"), "/images/options/button_skills", toggle, false, 1)
 	skillsWindow = g_ui.loadUI("skills")
+	xpGainRateLabel = skillsWindow:recursiveGetChildById("xpGainRateLabel")
+	initLoyalty()
 
 	skillsWindow:setContentMinimumHeight(80)
 	Keybind.new("Windows", "Open Skills Window", "Alt+S", "")
@@ -197,6 +200,9 @@ function init()
 end
 
 function terminate()
+	g_effects.stopBlink(xpGainRateLabel)
+	xpGainRateLabel = nil
+	terminateLoyalty()
 	disconnect(LocalPlayer, {
 		onExperienceChange = onExperienceChange,
 		onLevelChange = onLevelChange,
@@ -790,53 +796,14 @@ local function updateSpeedSkill(localPlayer)
 	end
 end
 
-local function getExperienceProgressTooltip(localPlayer)
-	local expNeeded = expToAdvance(localPlayer:getLevel(), localPlayer:getExperience())
-
-	if expNeeded and expNeeded > 0 then
-		return tr("%s XP for next level", comma_value(expNeeded)) .. "\n" .. skillPercentToGoTooltip(localPlayer:getLevelPercent())
-	end
-
-	return nil
-end
-
 local function updateExperienceTooltip(localPlayer)
-	if not localPlayer then
-		return
+	local expNeeded = expToAdvance(localPlayer:getLevel(), localPlayer:getExperience())
+	local tooltip
+	if expNeeded > 0 then
+		tooltip = tr("%s XP for next level", comma_value(expNeeded)) .. "\n" ..
+		          skillPercentToGoTooltip(localPlayer:getLevelPercent())
 	end
-
-	local progressTooltip = getExperienceProgressTooltip(localPlayer)
-
-	if localPlayer.expSpeed ~= nil then
-		local expPerHour = math.floor(localPlayer.expSpeed * 3600)
-
-		if expPerHour > 0 then
-			local expNeeded = expToAdvance(localPlayer:getLevel(), localPlayer:getExperience())
-
-			if expNeeded and expNeeded > 0 then
-				local hoursLeft = expNeeded / expPerHour
-				local minutesLeft = math.floor((hoursLeft - math.floor(hoursLeft)) * 60)
-
-				hoursLeft = math.floor(hoursLeft)
-
-				local expText = tr("%s of experience per hour", comma_value(expPerHour)) .. "\n" .. tr("Next level in %d hours and %d minutes", hoursLeft, minutesLeft)
-
-				if progressTooltip then
-					expText = expText .. "\n" .. progressTooltip
-				end
-
-				setSkillTooltip("experience", expText)
-
-				return
-			end
-
-			setSkillTooltip("experience", tr("%s of experience per hour", comma_value(expPerHour)))
-
-			return
-		end
-	end
-
-	setSkillTooltip("experience", progressTooltip)
+	setSkillTooltip("experience", tooltip)
 end
 
 local function isLoyaltySkillWidgetId(id)
@@ -969,8 +936,7 @@ local function appendMagicLevelModifiersTooltip(tooltip, bonuses)
 	return modifierTooltip:gsub("^\n\n", "")
 end
 
-local function buildLoyaltySkillTooltip(value, baseValue, loyaltyField, rawPercent, magicLevelBonuses)
-	local percentLine = rawPercent ~= nil and skillPercentToGoTooltip(rawPercent) or nil
+local function buildLoyaltySkillTooltip(value, baseValue, loyaltyField, percentLine, magicLevelBonuses)
 	local itemBonus, loyaltyBonus = resolveSkillBonuses(value, baseValue, loyaltyField or 0)
 	local tooltip
 
@@ -1037,7 +1003,9 @@ function setSkillBase(id, value, baseValue, loyaltyField)
 	if isLoyaltySkillWidgetId(id) then
 		local itemBonus, loyaltyBonus = resolveSkillBonuses(value, baseValue, loyaltyField)
 		local magicLevelBonuses = id == "magiclevel" and lastMagicLevelBonuses or nil
-		local tooltip = buildLoyaltySkillTooltip(value, baseValue, loyaltyField, rawPercent, magicLevelBonuses)
+		local progress = updateLoyaltySegment(percentWidget, id, rawPercent)
+		local percentLine = progress or (rawPercent ~= nil and skillPercentToGoTooltip(rawPercent) or nil)
+		local tooltip = buildLoyaltySkillTooltip(value, baseValue, loyaltyField, percentLine, magicLevelBonuses)
 
 		local totalBonus = itemBonus + loyaltyBonus
 		if totalBonus > 0 then
@@ -1296,6 +1264,10 @@ function online()
 
 	refresh()
 
+	-- Three white flashes on login. Rate updates keep their own colour.
+	xpGainRateLabel:setOn(true)
+	g_effects.startBlink(xpGainRateLabel, 4400, 800)
+
 	if g_game.getFeature(GameEnterGameShowAppearance) then
 		skillsWindow:recursiveGetChildById("regenerationTime"):getChildByIndex(1):setText("Food")
 	end
@@ -1307,12 +1279,6 @@ function refresh()
 	if not player then
 		return
 	end
-
-	if expSpeedEvent then
-		expSpeedEvent:cancel()
-	end
-
-	expSpeedEvent = cycleEvent(checkExpSpeed, 30000)
 
 	skillPercentInstant = true
 	onExperienceChange(player, player:getExperience())
@@ -1515,6 +1481,16 @@ function updateHeight()
 	skillsWindow:fitOnParent()
 end
 
+function resetLoyaltyBars()
+	for _, id in ipairs(PROGRESS_BAR_SKILL_IDS) do
+		if isLoyaltySkillWidgetId(id) then
+			local row = skillsWindow:recursiveGetChildById(id)
+			local bar = row and row:getChildById("percent")
+			updateLoyaltySegment(bar, id, skillPercentForBar(skillRawPercents[id]))
+		end
+	end
+end
+
 local function resetLocalSkillSessionState()
 	ExpRating = {}
 	skillRawPercents = {}
@@ -1538,6 +1514,8 @@ local function resetLocalSkillSessionState()
 end
 
 function offline()
+	g_effects.stopBlink(xpGainRateLabel)
+	resetLoyalty()
 	clearWheelSkillStatsState()
 	skillPercentInstant = false
 	if skillsWindow then
@@ -1552,12 +1530,6 @@ function offline()
 
 	if not SidebarPersistence or not SidebarPersistence.lastSessionActive then
 		skillsWindow:setParent(nil, true)
-	end
-
-	if expSpeedEvent then
-		expSpeedEvent:cancel()
-
-		expSpeedEvent = nil
 	end
 
 	stopFoodRegenerationTicker()
@@ -1624,45 +1596,6 @@ function toggle()
 	end
 
 	syncSkillsMainPanelButton()
-end
-
-function checkExpSpeed()
-	local player = g_game.getLocalPlayer()
-
-	if not player then
-		return
-	end
-
-	local currentExp = player:getExperience()
-	local currentTime = g_clock.seconds()
-
-	if player.lastExps == nil then
-		player.lastExps = {}
-	end
-
-	table.insert(player.lastExps, {
-		currentExp,
-		currentTime
-	})
-
-	if #player.lastExps > 30 then
-		table.remove(player.lastExps, 1)
-	end
-
-	if #player.lastExps >= 2 then
-		local oldestEntry = player.lastExps[1]
-		local expGained = currentExp - oldestEntry[1]
-		local timeElapsed = currentTime - oldestEntry[2]
-
-		if timeElapsed > 0 then
-			player.expSpeed = expGained / timeElapsed
-		else
-			player.expSpeed = 0
-		end
-
-		onLevelChange(player, player:getLevel(), player:getLevelPercent())
-		onExperienceChange(player, player:getExperience())
-	end
 end
 
 function onMiniWindowOpen()
@@ -1772,7 +1705,7 @@ function onStaminaChange(localPlayer, stamina)
 
 	local rowTooltip
 
-	if stamina > 2340 and g_game.getClientVersion() >= 1038 and localPlayer:isPremium() then
+	if stamina > STAMINA_BONUS_THRESHOLD and g_game.getClientVersion() >= 1038 and localPlayer:isPremium() then
 		rowTooltip = tr("You have %s hours and %s minutes left and receive 50%% more experience", tooltipHours, tooltipMinutes)
 	else
 		rowTooltip = tr("You have %s hours and %s minutes left", tooltipHours, tooltipMinutes)
@@ -1780,15 +1713,15 @@ function onStaminaChange(localPlayer, stamina)
 
 	setSkillTooltip("stamina", rowTooltip)
 
-	if stamina > 2340 and g_game.getClientVersion() >= 1038 and localPlayer:isPremium() then
+	if stamina > STAMINA_BONUS_THRESHOLD and g_game.getClientVersion() >= 1038 and localPlayer:isPremium() then
 		local text = tr("You have %s hours and %s minutes left", hours, minutes) .. "\n" .. tr("Now you will gain 50%% more experience")
 
 		setSkillPercent("stamina", rawPercent, text, "green")
-	elseif stamina > 2340 and g_game.getClientVersion() >= 1038 and not localPlayer:isPremium() then
+	elseif stamina > STAMINA_BONUS_THRESHOLD and g_game.getClientVersion() >= 1038 and not localPlayer:isPremium() then
 		local text = tr("You have %s hours and %s minutes left", hours, minutes) .. "\n" .. tr("You will not gain 50%% more experience because you aren't premium player, now you receive only 1x experience points")
 
 		setSkillPercent("stamina", rawPercent, text, "#C06000")
-	elseif stamina > 2340 and g_game.getClientVersion() < 1038 then
+	elseif stamina > STAMINA_BONUS_THRESHOLD and g_game.getClientVersion() < 1038 then
 		local text = tr("You have %s hours and %s minutes left", hours, minutes) .. "\n" .. tr("If you are premium player, you will gain 50%% more experience")
 
 		setSkillPercent("stamina", rawPercent, text, "green")
@@ -1862,7 +1795,7 @@ function onMagicLevelChange(localPlayer, magiclevel, percent)
 end
 
 function onBaseMagicLevelChange(localPlayer, baseMagicLevel)
-	local loyaltyField = localPlayer.getMagicLoyalty and localPlayer:getMagicLoyalty() or 0
+	local loyaltyField = getAccountLoyaltyBonus() or (localPlayer.getMagicLoyalty and localPlayer:getMagicLoyalty() or 0)
 
 	setSkillBase("magiclevel", localPlayer:getMagicLevel(), baseMagicLevel, loyaltyField)
 end
@@ -1884,7 +1817,7 @@ function onSkillChange(localPlayer, id, level, percent)
 end
 
 function onBaseSkillChange(localPlayer, id, baseLevel)
-	local loyaltyField = localPlayer.getSkillLoyalty and localPlayer:getSkillLoyalty(id) or 0
+	local loyaltyField = getAccountLoyaltyBonus(id) or (localPlayer.getSkillLoyalty and localPlayer:getSkillLoyalty(id) or 0)
 
 	setSkillBase("skillId" .. id, localPlayer:getSkillLevel(id), baseLevel, loyaltyField)
 end
@@ -1913,7 +1846,11 @@ function updateXpGainRateWidgetFromData(xpGainRateWidget, rates, context)
 
 	local tooltip = string.format("Your current XP gain rate amounts to %d%%.", math.floor(expRateTotal))
 
-	tooltip = tooltip .. string.format("\nYour XP gain rate is calculated as follows:\n- Base XP gain rate %d%%", baseRate)
+	tooltip = tooltip .. string.format("\nYour XP gain rate is calculated as follows:\n- Base XP gain rate: %d%%", baseRate)
+
+	if (rates.lowLevel or 0) > 0 then
+		tooltip = tooltip .. string.format("\n- Low level bonus: %d%%", rates.lowLevel)
+	end
 
 	if (rates.voucher or 0) > 0 then
 		tooltip = tooltip .. string.format("\n- Voucher: %d%%", rates.voucher)
@@ -1924,7 +1861,10 @@ function updateXpGainRateWidgetFromData(xpGainRateWidget, rates, context)
 	end
 
 	if staminaMultiplier > 100 then
-		tooltip = tooltip .. string.format("\n- Stamina multiplier: x%.1f (%s h remaining)", staminaMultiplier / 100, formatTimeByMinutes(math.max(0, (context.staminaMinutes or 0) - 2340)))
+		local remaining = math.max(0, (context.staminaMinutes or 0) - STAMINA_BONUS_THRESHOLD)
+		tooltip = tooltip .. string.format("\n- Stamina bonus: x%.1f (%s h remaining)", staminaMultiplier / 100, formatTimeByMinutes(remaining))
+	elseif staminaMultiplier < 100 then
+		tooltip = tooltip .. string.format("\n- Stamina penalty: x%.1f", staminaMultiplier / 100)
 	end
 
 	xpGainRateWidget:setTooltip(tooltip)
@@ -1951,7 +1891,7 @@ function getStaminaMultiplier(localPlayer)
 		isPremium = true
 	end
 
-	if stamina > 2400 and isPremium then
+	if stamina > STAMINA_BONUS_THRESHOLD and isPremium then
 		return 150
 	elseif stamina > 840 then
 		return 100

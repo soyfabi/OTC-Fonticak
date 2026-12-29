@@ -2551,7 +2551,7 @@ function Cyclopedia.loadCharacterGeneralStats(data, skills, combats, persistCach
 
 	local staminaRowTooltip
 
-	if data.staminaMinutes > 2340 and g_game.getClientVersion() >= 1038 and player:isPremium() then
+	if data.staminaMinutes > STAMINA_BONUS_THRESHOLD and g_game.getClientVersion() >= 1038 and player:isPremium() then
 		staminaRowTooltip = tr("You have %s hours and %s minutes left and receive 50%% more experience", staminaTooltipHours, staminaTooltipMinutes)
 	else
 		staminaRowTooltip = tr("You have %s hours and %s minutes left", staminaTooltipHours, staminaTooltipMinutes)
@@ -2559,15 +2559,15 @@ function Cyclopedia.loadCharacterGeneralStats(data, skills, combats, persistCach
 
 	Cyclopedia.setCharacterSkillTooltip("stamina", staminaRowTooltip)
 
-	if data.staminaMinutes > 2340 and g_game.getClientVersion() >= 1038 and player:isPremium() then
+	if data.staminaMinutes > STAMINA_BONUS_THRESHOLD and g_game.getClientVersion() >= 1038 and player:isPremium() then
 		local text = tr("You have %s hours and %s minutes left", staminaHours, staminaMinutes) .. "\n" .. tr("Now you will gain 50%% more experience")
 
 		Cyclopedia.setCharacterSkillPercent("stamina", staminaPercent, text, "green")
-	elseif data.staminaMinutes > 2340 and g_game.getClientVersion() >= 1038 and not player:isPremium() then
+	elseif data.staminaMinutes > STAMINA_BONUS_THRESHOLD and g_game.getClientVersion() >= 1038 and not player:isPremium() then
 		local text = tr("You have %s hours and %s minutes left", staminaHours, staminaMinutes) .. "\n" .. tr("You will not gain 50%% more experience because you aren't premium player, now you receive only 1x experience points")
 
 		Cyclopedia.setCharacterSkillPercent("stamina", staminaPercent, text, "#C06000")
-	elseif data.staminaMinutes > 2340 and g_game.getClientVersion() < 1038 then
+	elseif data.staminaMinutes > STAMINA_BONUS_THRESHOLD and g_game.getClientVersion() < 1038 then
 		local text = tr("You have %s hours and %s minutes left", staminaHours, staminaMinutes) .. "\n" .. tr("If you are premium player, you will gain 50%% more experience")
 
 		Cyclopedia.setCharacterSkillPercent("stamina", staminaPercent, text, "green")

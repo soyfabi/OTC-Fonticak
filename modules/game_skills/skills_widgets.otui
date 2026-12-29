@@ -92,6 +92,16 @@ SkillPercentPanel < ProgressBar
   anchors.top: parent.top
   phantom: false
 
+  UIWidget
+    id: loyaltySegment
+    anchors.fill: parent
+    margin-top: 1
+    margin-bottom: 1
+    phantom: true
+    background-color: #bc74ff
+    visible: false
+    @onGeometryChange: modules.game_skills.layoutLoyaltySegment(self)
+
 XpBoostButton < UIWidget
   height: 14
   margin-top: -13

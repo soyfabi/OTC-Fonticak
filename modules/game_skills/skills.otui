@@ -60,9 +60,20 @@ MiniWindow
       id: xpGainRate
       height: 15
       SkillNameLabel
+        id: xpGainRateLabel
         !text: tr('XP Gain Rate')
-        color: #ffea79
+        $on:
+          color: #ffffff
       SkillValueLabel
+
+    Button
+      id: loyaltyButton
+      height: 20
+      margin-top: 3
+      visible: false
+      color: #ffda79
+      !tooltip: tr('View account loyalty, titles and skill bonuses')
+      @onClick: modules.game_skills.showLoyalty()
 
     HorizontalSeparator
       id: xpBoostTopSeparator
