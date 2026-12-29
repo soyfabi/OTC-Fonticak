@@ -1695,7 +1695,7 @@ function onStaminaChange(localPlayer, stamina)
 
 	local rowTooltip
 
-	if stamina > 2340 and g_game.getClientVersion() >= 1038 and localPlayer:isPremium() then
+	if stamina > STAMINA_BONUS_THRESHOLD and g_game.getClientVersion() >= 1038 and localPlayer:isPremium() then
 		rowTooltip = tr("You have %s hours and %s minutes left and receive 50%% more experience", tooltipHours, tooltipMinutes)
 	else
 		rowTooltip = tr("You have %s hours and %s minutes left", tooltipHours, tooltipMinutes)
@@ -1703,15 +1703,15 @@ function onStaminaChange(localPlayer, stamina)
 
 	setSkillTooltip("stamina", rowTooltip)
 
-	if stamina > 2340 and g_game.getClientVersion() >= 1038 and localPlayer:isPremium() then
+	if stamina > STAMINA_BONUS_THRESHOLD and g_game.getClientVersion() >= 1038 and localPlayer:isPremium() then
 		local text = tr("You have %s hours and %s minutes left", hours, minutes) .. "\n" .. tr("Now you will gain 50%% more experience")
 
 		setSkillPercent("stamina", rawPercent, text, "green")
-	elseif stamina > 2340 and g_game.getClientVersion() >= 1038 and not localPlayer:isPremium() then
+	elseif stamina > STAMINA_BONUS_THRESHOLD and g_game.getClientVersion() >= 1038 and not localPlayer:isPremium() then
 		local text = tr("You have %s hours and %s minutes left", hours, minutes) .. "\n" .. tr("You will not gain 50%% more experience because you aren't premium player, now you receive only 1x experience points")
 
 		setSkillPercent("stamina", rawPercent, text, "#C06000")
-	elseif stamina > 2340 and g_game.getClientVersion() < 1038 then
+	elseif stamina > STAMINA_BONUS_THRESHOLD and g_game.getClientVersion() < 1038 then
 		local text = tr("You have %s hours and %s minutes left", hours, minutes) .. "\n" .. tr("If you are premium player, you will gain 50%% more experience")
 
 		setSkillPercent("stamina", rawPercent, text, "green")
@@ -1811,8 +1811,6 @@ function onBaseSkillChange(localPlayer, id, baseLevel)
 
 	setSkillBase("skillId" .. id, localPlayer:getSkillLevel(id), baseLevel, loyaltyField)
 end
-
-local STAMINA_BONUS_THRESHOLD = 40 * 60
 
 function updateXpGainRateWidgetFromData(xpGainRateWidget, rates, context)
 	if not xpGainRateWidget then

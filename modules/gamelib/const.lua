@@ -492,6 +492,8 @@ StoreConst = {
     InstantRewardAccess = 233,
 }
 
+STAMINA_BONUS_THRESHOLD = 40 * 60 -- minutes
+
 ExperienceRate = {
     BASE = 0,
     VOUCHER = 1,
