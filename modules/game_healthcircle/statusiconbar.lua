@@ -806,7 +806,13 @@ function StatusIconBar.refreshIcons(showInfoOverride)
         end
 
         applyIconWidgetStyle(container, condition)
-        container:setTooltip(getConditionTooltipText(condition, showInfoOverride))
+        local tooltip = getConditionTooltipText(condition, showInfoOverride)
+        if container:getTooltip() ~= tooltip then
+            container:setTooltip(tooltip)
+            if condition.id == 'condition_restingarea' and container:isHovered() then
+                g_tooltip.onWidgetHoverChange(container, tooltip ~= '')
+            end
+        end
         container.realHeight = container:getHeight()
 
         if isNew then

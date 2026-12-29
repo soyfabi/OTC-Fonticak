@@ -72,6 +72,7 @@ local COLORS = {
 	BASE_2 = "#414141"
 }
 local RESTING_AREA_ZONE = 1
+local rewardStreak = 0
 local unlockedStreak = 0
 local bundleType = {
 	XPBOOST = 3,
@@ -160,15 +161,14 @@ local function premiumStatusWindwos(isPremium)
 	rewardWallController.ui.infoPanel.premium:setColor(isPremium and "#FFFFFF" or "#909090")
 end
 
-local function updateRestingAreaBonusIcons(dayStreakLevel)
+local function updateRestingAreaBonusIcons()
+	local player = g_game.getLocalPlayer()
+	unlockedStreak = math.min(rewardStreak, player and player:isPremium() and 7 or 3)
 	local bonusIcons = rewardWallController.ui and rewardWallController.ui.restingAreaPanel and rewardWallController.ui.restingAreaPanel.bonusIcons
 
 	if not bonusIcons then
 		return
 	end
-
-	local player = g_game.getLocalPlayer()
-	unlockedStreak = math.min(dayStreakLevel or 0, player and player:isPremium() and 7 or 3)
 
 	for i = 1, 6 do
 		local widget = bonusIcons:getChildById("bonusIcon" .. i)
@@ -981,6 +981,26 @@ local function onCloseRewardWall()
 	hide(true)
 end
 
+local function stopRewardHighlightTimer()
+	if backgroundRewardTimerEvent then
+		removeEvent(backgroundRewardTimerEvent)
+		backgroundRewardTimerEvent = nil
+	end
+end
+
+local function scheduleRewardHighlight(nextRewardTime)
+	-- A clock rollback can put the next claim more than one day away.
+	local remaining = nextRewardTime - os.time()
+	if remaining <= 0 then
+		backgroundRewardTimerEvent = nil
+		updateButtonHighlight(true)
+		return
+	end
+	backgroundRewardTimerEvent = scheduleEvent(function()
+		scheduleRewardHighlight(nextRewardTime)
+	end, math.min(remaining, DAILY_REWARD_CYCLE) * 1000)
+end
+
 local function onOpenRewardWall(bonusShrines, nextRewardTime, dayStreakDay, wasDailyRewardTaken, errorMessage, tokens, timeLeft, dayStreakLevel, canGetReward)
 	if claimCloseResetEvent then
 		removeEvent(claimCloseResetEvent)
@@ -996,19 +1016,9 @@ local function onOpenRewardWall(bonusShrines, nextRewardTime, dayStreakDay, wasD
 	local canClaim = (canGetReward == 2) or (canGetReward == nil and wasDailyRewardTaken == 0)
 	updateButtonHighlight(canClaim)
 
-	if backgroundRewardTimerEvent then
-		removeEvent(backgroundRewardTimerEvent)
-		backgroundRewardTimerEvent = nil
-	end
-
+	stopRewardHighlightTimer()
 	if not canClaim and nextRewardTime and nextRewardTime > os.time() then
-		local delay = (nextRewardTime - os.time()) * 1000
-		if delay > 0 and delay < 86400000 then
-			backgroundRewardTimerEvent = scheduleEvent(function()
-				backgroundRewardTimerEvent = nil
-				updateButtonHighlight(true)
-			end, delay)
-		end
+		scheduleRewardHighlight(nextRewardTime)
 	end
 
 	updateDailyRewards(dayStreakDay, wasDailyRewardTaken, nextRewardTime, canGetReward, timeLeft)
@@ -1019,7 +1029,8 @@ local function onOpenRewardWall(bonusShrines, nextRewardTime, dayStreakDay, wasD
 	end
 	connectOnServerError()
 	rewardWallController.ui.restingAreaPanel.restingAreaInfo.rewardStreakIcon:setText(dayStreakLevel)
-	updateRestingAreaBonusIcons(dayStreakLevel)
+	rewardStreak = dayStreakLevel or 0
+	updateRestingAreaBonusIcons()
 
 	updateStreakWarning(wasDailyRewardTaken, canGetReward)
 
@@ -1183,6 +1194,22 @@ local function isWidgetOrChild(target, parent)
 		current = current:getParent()
 	end
 	return false
+end
+
+local function onPremiumChange(player)
+	if player ~= g_game.getLocalPlayer() then return end
+	updateRestingAreaBonusIcons()
+	local ui = rewardWallController.ui
+	if not ui or not ui:isVisible() then return end
+	premiumStatusWindwos(player:isPremium())
+	local hovered = g_ui.getRootWidget():recursiveGetChildByPos(g_window.getMousePosition())
+	for i = 1, 6 do
+		local icon = ui.restingAreaPanel.bonusIcons:getChildById("bonusIcon" .. i)
+		if isWidgetOrChild(hovered, icon) then
+			rewardWallController:onhoverBonus({target = icon, value = true})
+			break
+		end
+	end
 end
 
 local function isMouseOverInfoOrTriggers()
@@ -1583,6 +1610,7 @@ function rewardWallController:onInit()
 			clearInfoPanel()
 		end
 	end
+	rewardWallController:registerEvents(LocalPlayer, {onPremiumChange = onPremiumChange})
 	rewardWallController:registerEvents(g_game, {
 		onOpenRewardWall = onOpenRewardWall,
 		onCloseRewardWall = onCloseRewardWall,
@@ -1593,6 +1621,7 @@ function rewardWallController:onInit()
 		onResourcesBalanceChange = onResourcesBalanceChange
 	})
 	setupRewardWallUi()
+	updateRestingAreaBonusIcons()
 	rewardWallController.updateButtonHighlight = updateButtonHighlight
 
 	Keybind.new('Windows', 'Open Reward Wall', 'Alt+Shift+R', '')
@@ -1611,6 +1640,7 @@ end
 
 function rewardWallController:onTerminate()
 	cancelClearInfoPanel()
+	stopRewardHighlightTimer()
 	stopDailyRewardSlotTimer()
 	stopRestingAreaTimer()
 
@@ -1631,15 +1661,13 @@ function rewardWallController:onGameStart()
 end
 
 function rewardWallController:onGameEnd()
-	unlockedStreak = 0
+	rewardStreak = 0
+	updateRestingAreaBonusIcons()
 	updatePlayerRestingAreaState(0, 0, '')
 	stopDailyRewardSlotTimer()
 	stopRestingAreaTimer()
 
-	if backgroundRewardTimerEvent then
-		removeEvent(backgroundRewardTimerEvent)
-		backgroundRewardTimerEvent = nil
-	end
+	stopRewardHighlightTimer()
 	updateButtonHighlight(false)
 
 	if claimCloseResetEvent then
