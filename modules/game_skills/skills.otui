@@ -60,8 +60,10 @@ MiniWindow
       id: xpGainRate
       height: 15
       SkillNameLabel
+        id: xpGainRateLabel
         !text: tr('XP Gain Rate')
-        color: #ffea79
+        $on:
+          color: #ffffff
       SkillValueLabel
 
     Button

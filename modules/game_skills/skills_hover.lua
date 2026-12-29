@@ -57,6 +57,8 @@ local function applyHandCursorHover(widget, hovered)
 end
 
 function onSkillRowHoverChange(widget, hovered)
+	-- The row overrides UIWidget's hover handler, including tooltip enter/leave.
+	g_tooltip.onWidgetHoverChange(widget, hovered)
 	if SKILL_HAND_CURSOR_IDS[widget:getId()] then
 		applyHandCursorHover(widget, hovered)
 	else
