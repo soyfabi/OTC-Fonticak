@@ -71,12 +71,8 @@ local COLORS = {
 	BASE_1 = "#484848",
 	BASE_2 = "#414141"
 }
-local ZONE = {
-	RESTING_AREA_ZONE = 1,
-	LAST_ZONE = -99,
-	NUMERIC_ICON_ID = 30,
-	ICON_ID = "condition_Rewards"
-}
+local RESTING_AREA_ZONE = 1
+local unlockedStreak = 0
 local bundleType = {
 	XPBOOST = 3,
 	PREY = 2,
@@ -171,7 +167,8 @@ local function updateRestingAreaBonusIcons(dayStreakLevel)
 		return
 	end
 
-	dayStreakLevel = dayStreakLevel or 0
+	local player = g_game.getLocalPlayer()
+	unlockedStreak = math.min(dayStreakLevel or 0, player and player:isPremium() and 7 or 3)
 
 	for i = 1, 6 do
 		local widget = bonusIcons:getChildById("bonusIcon" .. i)
@@ -181,7 +178,7 @@ local function updateRestingAreaBonusIcons(dayStreakLevel)
 		end
 
 		local requiredStreak = i + 1
-		local locked = dayStreakLevel < requiredStreak
+		local locked = unlockedStreak < requiredStreak
 		widget:setImageSource(locked and REWARD_CONTAINER_INACTIVE or REWARD_CONTAINER_ACTIVE)
 		local dither = widget.ditherpattern or widget:getChildById("ditherpattern")
 
@@ -417,16 +414,6 @@ local function startRestingAreaTimer(overlay, nextRewardTime)
 	updateRestingAreaTimerUI()
 
 	restingAreaTimerEvent = cycleEvent(updateRestingAreaTimerUI, 1000)
-end
-
-local function getBonusStrings(bonuses)
-	local result = {}
-
-	for _, bonus in ipairs(bonuses) do
-		table.insert(result, bonus.name)
-	end
-
-	return table.concat(result, ", ")
 end
 
 local function visibleHistory(bool)
@@ -801,12 +788,6 @@ local function getDayStreakIcon(dayStreakLevel)
 	end
 end
 
-local function getBonusDescription(bonusName, streakCount, activeBonuses)
-	local isPremium = g_game.getLocalPlayer():isPremium()
-
-	return string.format("Allow [color=#909090]%s[/color]%s\nThis bonus is active because you are [color=%s]Premium[/color] and reached a reward streak of at least [color=#44AD25]%d[/color].%s", bonusName, isPremium and "" or "[color=#ff0000](Locked)[/color]", isPremium and "#44AD25" or "#ff0000", streakCount, isPremium and ("\n\nActive bonuses: [color=#909090]%s[/color]."):format(activeBonuses) or "")
-end
-
 local function checkRewards(data)
 	local premium = g_game.getLocalPlayer():isPremium()
 	local rewardType = premium and data.premiumRewards or data.freeRewards
@@ -912,37 +893,25 @@ function updatePlayerRestingAreaState(zone, state, message)
 		return
 	end
 
-	if zone == ZONE.RESTING_AREA_ZONE and message and message ~= "" then
-		restingCondition.tooltipBar = message
-	else
-		restingCondition.tooltipBar = tr('')
+	local inside = zone == RESTING_AREA_ZONE
+	restingCondition.tooltipBar = inside and (message and message ~= '' and message or tr('Resting Area')) or ''
+	local hud = modules.game_healthcircle and modules.game_healthcircle.StatusIconBar
+	if hud then
+		hud.refreshIcons()
 	end
-
-	if StatusIconBar and StatusIconBar.refreshIcons then
-		StatusIconBar.refreshIcons()
-	end
-end
-
-local function onRestingAreaState(zone, state, message)
-	updatePlayerRestingAreaState(zone, state, message)
-
-	if ZONE.LAST_ZONE == zone then
-		return
-	end
-
-	ZONE.LAST_ZONE = zone
-
-	local gameInterface = modules.game_interface
-
-	if zone == ZONE.RESTING_AREA_ZONE then
-		gameInterface.processIcon(ZONE.NUMERIC_ICON_ID, function(icon)
-			icon:setTooltip(message)
-		end, true)
-	else
-		gameInterface.processIcon(ZONE.ICON_ID, function(icon)
+	modules.game_interface.processIcon(PlayerStates.Rewards, function(icon)
+		if inside then
+			icon:setTooltip(restingCondition.tooltipBar)
+			if icon:isHovered() then
+				g_tooltip.onWidgetHoverChange(icon, true)
+			end
+		else
+			if icon:isHovered() then
+				g_tooltip.onWidgetHoverChange(icon, false)
+			end
 			icon:destroy()
-		end)
-	end
+		end
+	end, inside)
 end
 
 local function onDailyReward(data)
@@ -1619,7 +1588,7 @@ function rewardWallController:onInit()
 		onCloseRewardWall = onCloseRewardWall,
 		onDailyReward = onDailyReward,
 		onRewardHistory = onRewardHistory,
-		onRestingAreaState = onRestingAreaState,
+		onRestingAreaState = updatePlayerRestingAreaState,
 		onDailyRewardCollectionState = onDailyRewardCollectionState,
 		onResourcesBalanceChange = onResourcesBalanceChange
 	})
@@ -1662,6 +1631,8 @@ function rewardWallController:onGameStart()
 end
 
 function rewardWallController:onGameEnd()
+	unlockedStreak = 0
+	ConditionIcons[22].tooltipBar = ''
 	stopDailyRewardSlotTimer()
 	stopRestingAreaTimer()
 
@@ -1811,8 +1782,9 @@ function rewardWallController:onhoverBonus(event)
 		return
 	end
 
-	local isPremium = g_game.getLocalPlayer():isPremium()
-	local bonusText = string.format("Allow [color=#909090]%s[/color]%s\nThis bonus is active because you are [color=%s]Premium[/color] and reached a reward streak of at least [color=#44AD25]%d[/color].%s", bonus.name, isPremium and "" or "[color=#ff0000](Locked)[/color]", isPremium and "#44AD25" or "#ff0000", bonus.id, isPremium and ("\n\nActive bonuses: [color=#909090]%s[/color]."):format(getBonusStrings(bonuses)) or "")
+	local status = unlockedStreak >= bonus.id and "[color=#44AD25]Unlocked[/color]" or "[color=#d33c3c]Locked[/color]"
+	local bonusText = string.format("%s (%s)\nRequires a reward streak of %d days%s.\nApplies in resting areas.",
+		bonus.name, status, bonus.id, bonus.id >= 4 and " and Premium status" or "")
 
 	showInfoPanelDescription(bonusText, true)
 end
@@ -1827,7 +1799,7 @@ function rewardWallController:onhoverStatusPlayer(event)
 	cancelClearInfoPanel()
 
 	local playerStatus = {
-		rewardStreakIcon = "This explains the reward streak system. You need to claim your daily reward between regular server saves to maintain your streak. At a streak of 2+, your character gets resting area bonuses. Free accounts can reach a maximum bonus at streak level 3, while premium players can reach higher levels. Characters on the same account share the streak.",
+		rewardStreakIcon = "Claim your daily reward each day to maintain your streak. Resting area bonuses start on day 2. Free accounts unlock bonuses up to day 3 and Premium accounts up to day 7.",
 		timeLeft = "This is an urgent notification to claim your daily reward within one minute (before the next server save) to raise your reward streak by 1. It mentions that 3 Daily Reward Jokers will be used to prevent resetting your streak. It also encourages raising your streak to benefit from bonuses in resting areas.",
 		restingAreaGold = "This explains how Daily Reward Jokers work. They help you maintain your streak on days when you can't claim your daily reward. Each character receives one Daily Reward Joker on the first day of each month. The message recommends collecting rewards daily to stay safe."
 	}

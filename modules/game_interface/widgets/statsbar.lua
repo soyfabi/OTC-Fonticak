@@ -736,8 +736,9 @@ end
 
 function processIcon(id, action, createIfMissing)
     -- game_rewardwall
+    local widgetId = Icons[id] and Icons[id].id or id
     for _, contentData in ipairs(getStatsBarsIconContent()) do
-        local icon = contentData.content:getChildById(id)
+        local icon = contentData.content:getChildById(widgetId)
         if icon then
             action(icon)
         elseif createIfMissing then
