@@ -39,11 +39,13 @@ MainWindow
     LoyaltyLabel
       anchors.left: parent.left
       id: title
-      width: 224
+      anchors.right: points.left
+      margin-right: 7
+      phantom: false
       color: #ffda79
     LoyaltyValue
       id: points
-      width: 122
+      width: 128
     LoyaltyLabel
       anchors.left: parent.left
       margin-top: 24

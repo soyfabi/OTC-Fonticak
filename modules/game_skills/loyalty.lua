@@ -10,7 +10,10 @@ local function getProgress(id)
 end
 
 function layoutLoyaltySegment(segment)
-	if not segment.trained then return end
+	if not account or not account.progress or not segment.trained then
+		segment:hide()
+		return
+	end
 	local width = segment:getWidth()
 	local left = math.max(1, math.round(width * segment.trained / 10000))
 	local right = math.min(width - 1, math.round(width * segment.limit / 10000))
@@ -27,6 +30,7 @@ function updateLoyaltySegment(bar, id, rawPercent)
 	if not pair then
 		if segment.trained then
 			segment.trained = nil
+			segment.limit = nil
 			segment:hide()
 			bar:setPercent(rawPercent or 0)
 		end
@@ -66,7 +70,9 @@ local function progress(key, target, goal)
 end
 
 local function render()
-	window.summary.title:setText(account.title ~= '' and account.title or tr('No title yet'))
+	local title = window.summary.title
+	title:setText(account.title ~= '' and account.title or tr('No title yet'))
+	title:setTooltip(title:getTextSize().width > title:getWidth() and account.title or nil)
 	window.summary.points:setText(tr('%d points', account.points))
 	window.summary.bonus:setText('+' .. account.percent .. '%')
 	progress('title', tr('Next title') .. '  ' .. account.nextTitle, account.nextTitlePoints)
