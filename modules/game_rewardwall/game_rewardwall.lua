@@ -1044,17 +1044,6 @@ local function onOpenRewardWall(bonusShrines, nextRewardTime, dayStreakDay, wasD
 	rewardWallController.ui.footerPanel.footerGold2.text:setText(g_game.getLocalPlayer():getResourceBalance(ResourceTypes.DAILYREWARD_STREAK))
 end
 
-local function historyDescriptionMarginTop(descriptionLabel, text)
-	descriptionLabel:setText(text)
-	descriptionLabel:setTextWrap(false)
-
-	local wraps = descriptionLabel:getTextSize().width > descriptionLabel:getWidth()
-
-	descriptionLabel:setTextWrap(true)
-
-	return wraps and -3 or -16
-end
-
 local function onRewardHistory(rewardHistory)
 	local transferHistory = rewardWallController.ui.historyPanel.historyList.List
 
@@ -1081,13 +1070,10 @@ local function onRewardHistory(rewardHistory)
 	for i, data in ipairs(rewardHistory) do
 		local row = g_ui.createWidget("historyData2", transferHistory)
 
-		row:setHeight(30)
 		row.date:setText(convert_timestamp(data[1]))
-		row.date:setMarginTop(-16)
 		row.Balance:setText(data[4])
-		row.Balance:setMarginTop(-12)
-		row.Balance:setTextOffset("-6 -2")
-		row.Description:setMarginTop(historyDescriptionMarginTop(row.Description, data[3]))
+		row.Description:setText(data[3])
+		row:setHeight(math.max(headerRow:getHeight(), row.Description:getTextSize().height + 2))
 		row:setBackgroundColor(i % 2 == 0 and "#ffffff12" or "#00000012")
 	end
 end

@@ -43,7 +43,8 @@ historyData2 < UIWidget
     font: Verdana Bold-11px-new
     color: #c0c0c0
     id: Description
-    width: 259
+    text-wrap: true
+    width: 275
     text-align: left
     phantom: true
     margin-top: -3
