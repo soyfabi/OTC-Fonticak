@@ -4,7 +4,7 @@ Module
   author: baxnie, edubart
   website: https://github.com/edubart/otclient
   sandboxed: true
-  scripts: [ skills_constants, skills_extended, skills_hover, skills ]
+  scripts: [ skills_constants, skills_extended, skills_hover, loyalty, skills ]
   @onLoad: init()
   @onUnload: terminate()
   dependencies:

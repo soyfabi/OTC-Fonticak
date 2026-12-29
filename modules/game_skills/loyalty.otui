@@ -1,0 +1,208 @@
+LoyaltyLabel < Label
+  font: Verdana Bold-11px
+  color: #c0c0c0
+  height: 16
+  anchors.top: parent.top
+  text-auto-resize: false
+  text-align: left
+  width: 170
+
+LoyaltyValue < LoyaltyLabel
+  anchors.right: parent.right
+  text-align: right
+  color: #ffda79
+
+LoyaltyTrack < UIProgressBar
+  anchors.left: parent.left
+  anchors.right: parent.right
+  height: 12
+  margin-top: 4
+  background-color: #609b42
+  border: 1 #171717
+  image-source: /images/ui/progressbar
+  image-border: 1
+
+MainWindow
+  id: loyaltyWindow
+  !text: tr('Account Loyalty')
+  size: 380 366
+  @onEscape: self:hide()
+
+  FlatPanel
+    id: summary
+    anchors.top: parent.top
+    anchors.left: parent.left
+    anchors.right: parent.right
+    height: 62
+    padding: 9
+
+    LoyaltyLabel
+      anchors.left: parent.left
+      id: title
+      width: 224
+      color: #ffda79
+    LoyaltyValue
+      id: points
+      width: 122
+    LoyaltyLabel
+      anchors.left: parent.left
+      margin-top: 24
+      !text: tr('Skill and Magic Level bonus')
+      width: 246
+    LoyaltyValue
+      margin-top: 24
+      width: 72
+      id: bonus
+      color: #92d575
+
+  LoyaltyLabel
+    anchors.left: parent.left
+    id: titleTarget
+    margin-top: 74
+    width: 220
+  LoyaltyValue
+    id: titleCount
+    margin-top: 74
+    width: 128
+    color: #dfdfdf
+  LoyaltyTrack
+    id: titleProgress
+    anchors.top: titleTarget.bottom
+    background-color: #b68932
+
+  LoyaltyLabel
+    anchors.left: parent.left
+    id: bonusTarget
+    margin-top: 122
+    width: 220
+  LoyaltyValue
+    id: bonusCount
+    margin-top: 122
+    width: 128
+    color: #dfdfdf
+  LoyaltyTrack
+    id: bonusProgress
+    anchors.top: bonusTarget.bottom
+    background-color: #609b42
+
+  HorizontalSeparator
+    anchors.top: parent.top
+    anchors.left: parent.left
+    anchors.right: parent.right
+    margin-top: 168
+
+  LoyaltyLabel
+    anchors.left: parent.left
+    !text: tr('Extra levels from loyalty')
+    margin-top: 177
+    color: #dfdfdf
+    width: 300
+
+  LoyaltyLabel
+    anchors.left: parent.left
+    !text: tr('Magic Level')
+    margin-left: 0
+    margin-top: 200
+    width: 126
+  LoyaltyValue
+    id: extra0
+    margin-right: 187
+    margin-top: 200
+    width: 36
+
+  LoyaltyLabel
+    anchors.left: parent.left
+    !text: tr('Fist Fighting')
+    margin-left: 185
+    margin-top: 200
+    width: 126
+  LoyaltyValue
+    id: extra1
+    margin-right: 2
+    margin-top: 200
+    width: 36
+
+  LoyaltyLabel
+    anchors.left: parent.left
+    !text: tr('Club Fighting')
+    margin-left: 0
+    margin-top: 220
+    width: 126
+  LoyaltyValue
+    id: extra2
+    margin-right: 187
+    margin-top: 220
+    width: 36
+
+  LoyaltyLabel
+    anchors.left: parent.left
+    !text: tr('Sword Fighting')
+    margin-left: 185
+    margin-top: 220
+    width: 126
+  LoyaltyValue
+    id: extra3
+    margin-right: 2
+    margin-top: 220
+    width: 36
+
+  LoyaltyLabel
+    anchors.left: parent.left
+    !text: tr('Axe Fighting')
+    margin-left: 0
+    margin-top: 240
+    width: 126
+  LoyaltyValue
+    id: extra4
+    margin-right: 187
+    margin-top: 240
+    width: 36
+
+  LoyaltyLabel
+    anchors.left: parent.left
+    !text: tr('Distance Fighting')
+    margin-left: 185
+    margin-top: 240
+    width: 126
+  LoyaltyValue
+    id: extra5
+    margin-right: 2
+    margin-top: 240
+    width: 36
+
+  LoyaltyLabel
+    anchors.left: parent.left
+    !text: tr('Shielding')
+    margin-left: 0
+    margin-top: 260
+    width: 126
+  LoyaltyValue
+    id: extra6
+    margin-right: 187
+    margin-top: 260
+    width: 36
+
+  LoyaltyLabel
+    anchors.left: parent.left
+    !text: tr('Fishing')
+    margin-left: 185
+    margin-top: 260
+    width: 126
+  LoyaltyValue
+    id: extra7
+    margin-right: 2
+    margin-top: 260
+    width: 36
+
+  HorizontalSeparator
+    anchors.bottom: parent.bottom
+    anchors.left: parent.left
+    anchors.right: parent.right
+    margin-bottom: 30
+
+  Button
+    !text: tr('Close')
+    anchors.right: parent.right
+    anchors.bottom: parent.bottom
+    size: 60 20
+    @onClick: self:getParent():hide()

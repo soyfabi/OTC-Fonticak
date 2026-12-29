@@ -157,6 +157,7 @@ function init()
 
 	skillsButton = modules.game_mainpanel.addToggleButton("skillsButton", tr("Open Skills Window"), "/images/options/button_skills", toggle, false, 1)
 	skillsWindow = g_ui.loadUI("skills")
+	initLoyalty()
 
 	skillsWindow:setContentMinimumHeight(80)
 	Keybind.new("Windows", "Open Skills Window", "Alt+S", "")
@@ -197,6 +198,7 @@ function init()
 end
 
 function terminate()
+	terminateLoyalty()
 	disconnect(LocalPlayer, {
 		onExperienceChange = onExperienceChange,
 		onLevelChange = onLevelChange,
@@ -969,8 +971,7 @@ local function appendMagicLevelModifiersTooltip(tooltip, bonuses)
 	return modifierTooltip:gsub("^\n\n", "")
 end
 
-local function buildLoyaltySkillTooltip(value, baseValue, loyaltyField, rawPercent, magicLevelBonuses)
-	local percentLine = rawPercent ~= nil and skillPercentToGoTooltip(rawPercent) or nil
+local function buildLoyaltySkillTooltip(value, baseValue, loyaltyField, percentLine, magicLevelBonuses)
 	local itemBonus, loyaltyBonus = resolveSkillBonuses(value, baseValue, loyaltyField or 0)
 	local tooltip
 
@@ -1037,7 +1038,9 @@ function setSkillBase(id, value, baseValue, loyaltyField)
 	if isLoyaltySkillWidgetId(id) then
 		local itemBonus, loyaltyBonus = resolveSkillBonuses(value, baseValue, loyaltyField)
 		local magicLevelBonuses = id == "magiclevel" and lastMagicLevelBonuses or nil
-		local tooltip = buildLoyaltySkillTooltip(value, baseValue, loyaltyField, rawPercent, magicLevelBonuses)
+		local progress = updateLoyaltySegment(percentWidget, id, rawPercent)
+		local percentLine = progress or (rawPercent ~= nil and skillPercentToGoTooltip(rawPercent) or nil)
+		local tooltip = buildLoyaltySkillTooltip(value, baseValue, loyaltyField, percentLine, magicLevelBonuses)
 
 		local totalBonus = itemBonus + loyaltyBonus
 		if totalBonus > 0 then
@@ -1538,6 +1541,7 @@ local function resetLocalSkillSessionState()
 end
 
 function offline()
+	resetLoyalty()
 	clearWheelSkillStatsState()
 	skillPercentInstant = false
 	if skillsWindow then
@@ -1862,7 +1866,7 @@ function onMagicLevelChange(localPlayer, magiclevel, percent)
 end
 
 function onBaseMagicLevelChange(localPlayer, baseMagicLevel)
-	local loyaltyField = localPlayer.getMagicLoyalty and localPlayer:getMagicLoyalty() or 0
+	local loyaltyField = getAccountLoyaltyBonus() or (localPlayer.getMagicLoyalty and localPlayer:getMagicLoyalty() or 0)
 
 	setSkillBase("magiclevel", localPlayer:getMagicLevel(), baseMagicLevel, loyaltyField)
 end
@@ -1884,7 +1888,7 @@ function onSkillChange(localPlayer, id, level, percent)
 end
 
 function onBaseSkillChange(localPlayer, id, baseLevel)
-	local loyaltyField = localPlayer.getSkillLoyalty and localPlayer:getSkillLoyalty(id) or 0
+	local loyaltyField = getAccountLoyaltyBonus(id) or (localPlayer.getSkillLoyalty and localPlayer:getSkillLoyalty(id) or 0)
 
 	setSkillBase("skillId" .. id, localPlayer:getSkillLevel(id), baseLevel, loyaltyField)
 end

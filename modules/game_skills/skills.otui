@@ -64,6 +64,15 @@ MiniWindow
         color: #ffea79
       SkillValueLabel
 
+    Button
+      id: loyaltyButton
+      height: 20
+      margin-top: 3
+      visible: false
+      color: #ffda79
+      !tooltip: tr('View account loyalty, titles and skill bonuses')
+      @onClick: modules.game_skills.showLoyalty()
+
     HorizontalSeparator
       id: xpBoostTopSeparator
       margin: 5 0 5 0
