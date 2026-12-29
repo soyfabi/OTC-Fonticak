@@ -1632,7 +1632,7 @@ end
 
 function rewardWallController:onGameEnd()
 	unlockedStreak = 0
-	ConditionIcons[22].tooltipBar = ''
+	updatePlayerRestingAreaState(0, 0, '')
 	stopDailyRewardSlotTimer()
 	stopRestingAreaTimer()
 

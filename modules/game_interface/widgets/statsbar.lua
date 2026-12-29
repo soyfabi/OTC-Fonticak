@@ -661,6 +661,9 @@ function StatsBar.reloadCurrentStatsBarQuickInfo()
     end
 end
 
+-- Protection and resting arrive in separate packets, in either order.
+local statusPriority = { PlayerStates.Pz, PlayerStates.Rewards, PlayerStates.Swords }
+
 local function loadIcon(bitChanged, content, topmenu)
     local icon = g_ui.createWidget('ConditionWidget', content)
     icon:setId(Icons[bitChanged].id)
@@ -682,6 +685,16 @@ local function loadIcon(bitChanged, content, topmenu)
         icon:setMarginTop(5)
         icon:setMarginLeft(2)
         icon:setMarginRight(-2)
+    end
+    local index = 1
+    for _, state in ipairs(statusPriority) do
+        if state == bitChanged then
+            content:moveChildToIndex(icon, index)
+            break
+        end
+        if content:getChildById(Icons[state].id) then
+            index = index + 1
+        end
     end
     return icon
 end
@@ -728,8 +741,7 @@ local function toggleIcon(bitChanged)
         if icon then
             icon:destroy()
         else
-            icon = loadIcon(bitChanged, contentData.content, contentData.loadIconTransparent)
-            icon:setParent(contentData.content)
+            loadIcon(bitChanged, contentData.content, contentData.loadIconTransparent)
         end
     end
 end
@@ -743,7 +755,6 @@ function processIcon(id, action, createIfMissing)
             action(icon)
         elseif createIfMissing then
             icon = loadIcon(id, contentData.content, contentData.loadIconTransparent)
-            icon:setParent(contentData.content)
             action(icon)
         end
     end
