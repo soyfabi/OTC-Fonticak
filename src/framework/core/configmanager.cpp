@@ -32,7 +32,8 @@ void ConfigManager::init() {
     m_settings = std::make_shared<Config>();
 
     // Comment out or remove this line to skip loading config.ini.
-    loadPublicConfig("config.ini");
+    loadPublicConfig(g_resources.isPacked() && !g_resources.fileExists("/config.ini")
+                         ? "/defaults/config.ini" : "config.ini");
 }
 
 void ConfigManager::terminate()
@@ -150,6 +151,15 @@ void ConfigManager::setRenderBackend(const std::string& backend)
         path = (slash == std::string::npos) ? "config.ini" : path.substr(0, slash + 1) + "config.ini";
     }
 
+    // Materialize the editable settings only when the player changes backend.
+    if (g_resources.isPacked() && !g_resources.fileExists("/config.ini")) {
+        std::ofstream defaults(path, std::ios::binary);
+        defaults << g_resources.readFileContents("/defaults/config.ini");
+        if (!defaults) {
+            g_logger.warning("[config] cannot create {}", path);
+            return;
+        }
+    }
     std::ifstream in(path);
     if (!in.is_open()) {
         g_logger.warning("[config] cannot open {} to write the backend", path);

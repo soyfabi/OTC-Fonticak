@@ -227,6 +227,28 @@ otclient_dx_x64.exe
 
 or the equivalent executable for the selected graphics backend.
 
+### Desktop resource packages
+
+For development, keep `init.lua`, `data/` and `modules/` beside the executable.
+An adjacent `init.lua` takes priority over packages. For distribution, copy the
+executable and its runtime dependencies to a separate directory, then run
+
+```powershell
+pwsh -File tools/package-client.ps1 -OutputDir ./dist/fonticak
+```
+
+This requires Git, PowerShell 7 and Windows tar or Linux `bsdtar` (libarchive-tools).
+The script reads tracked files from the working tree. Add new assets to Git before
+packaging. It uses local 860 DAT and SPR files when both exist. Pass `-FromArchive`
+to use the tracked `data/things/860.rar` instead, as the desktop workflows do.
+
+Ship both files beside the executable without a loose `init.lua`.
+`client.pak` holds the startup script, defaults, modules and UI assets.
+`sprites.pak` holds the 860 game data and base minimap. Both are unencrypted ZIP
+archives with case-sensitive paths. The SPR entry is stored uncompressed for
+random access. Changing the graphics backend creates an editable `config.ini`.
+Windows builds use `-TestExecutable` to check package mounting before upload.
+
 ---
 
 ## Multi-Platform

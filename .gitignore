@@ -329,3 +329,4 @@ android/.gradle/
 android/build/
 luajit-src/
 /data/minimap_hd/
+/dist/fonticak/

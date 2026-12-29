@@ -119,14 +119,14 @@ else
     g_logger.debug("LUA debugger not started (not launched with VSCode local-lua).")
 end
 
--- add data directory to the search path
-if not g_resources.addSearchPath(g_resources.getWorkDir() .. 'data', true) then
-    g_logger.fatal('Unable to add data directory to the search path.')
-end
-
--- add modules directory to the search path
-if not g_resources.addSearchPath(g_resources.getWorkDir() .. 'modules', true) then
-    g_logger.fatal('Unable to add modules directory to the search path.')
+if g_resources.isPacked and g_resources.isPacked() then
+    g_logger.info('Loaded client.pak and sprites.pak')
+else
+    for _, directory in ipairs({'data', 'modules'}) do
+        if not g_resources.addSearchPath(g_resources.getWorkDir() .. directory, true) then
+            g_logger.fatal('Unable to add ' .. directory .. ' directory to the search path.')
+        end
+    end
 end
 
 g_html.addGlobalStyle('/data/styles/html.css')
