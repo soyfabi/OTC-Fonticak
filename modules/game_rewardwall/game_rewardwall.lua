@@ -71,12 +71,9 @@ local COLORS = {
 	BASE_1 = "#484848",
 	BASE_2 = "#414141"
 }
-local ZONE = {
-	RESTING_AREA_ZONE = 1,
-	LAST_ZONE = -99,
-	NUMERIC_ICON_ID = 30,
-	ICON_ID = "condition_Rewards"
-}
+local RESTING_AREA_ZONE = 1
+local rewardStreak = 0
+local unlockedStreak = 0
 local bundleType = {
 	XPBOOST = 3,
 	PREY = 2,
@@ -164,14 +161,14 @@ local function premiumStatusWindwos(isPremium)
 	rewardWallController.ui.infoPanel.premium:setColor(isPremium and "#FFFFFF" or "#909090")
 end
 
-local function updateRestingAreaBonusIcons(dayStreakLevel)
+local function updateRestingAreaBonusIcons()
+	local player = g_game.getLocalPlayer()
+	unlockedStreak = math.min(rewardStreak, player and player:isPremium() and 7 or 3)
 	local bonusIcons = rewardWallController.ui and rewardWallController.ui.restingAreaPanel and rewardWallController.ui.restingAreaPanel.bonusIcons
 
 	if not bonusIcons then
 		return
 	end
-
-	dayStreakLevel = dayStreakLevel or 0
 
 	for i = 1, 6 do
 		local widget = bonusIcons:getChildById("bonusIcon" .. i)
@@ -181,7 +178,7 @@ local function updateRestingAreaBonusIcons(dayStreakLevel)
 		end
 
 		local requiredStreak = i + 1
-		local locked = dayStreakLevel < requiredStreak
+		local locked = unlockedStreak < requiredStreak
 		widget:setImageSource(locked and REWARD_CONTAINER_INACTIVE or REWARD_CONTAINER_ACTIVE)
 		local dither = widget.ditherpattern or widget:getChildById("ditherpattern")
 
@@ -417,16 +414,6 @@ local function startRestingAreaTimer(overlay, nextRewardTime)
 	updateRestingAreaTimerUI()
 
 	restingAreaTimerEvent = cycleEvent(updateRestingAreaTimerUI, 1000)
-end
-
-local function getBonusStrings(bonuses)
-	local result = {}
-
-	for _, bonus in ipairs(bonuses) do
-		table.insert(result, bonus.name)
-	end
-
-	return table.concat(result, ", ")
 end
 
 local function visibleHistory(bool)
@@ -801,12 +788,6 @@ local function getDayStreakIcon(dayStreakLevel)
 	end
 end
 
-local function getBonusDescription(bonusName, streakCount, activeBonuses)
-	local isPremium = g_game.getLocalPlayer():isPremium()
-
-	return string.format("Allow [color=#909090]%s[/color]%s\nThis bonus is active because you are [color=%s]Premium[/color] and reached a reward streak of at least [color=#44AD25]%d[/color].%s", bonusName, isPremium and "" or "[color=#ff0000](Locked)[/color]", isPremium and "#44AD25" or "#ff0000", streakCount, isPremium and ("\n\nActive bonuses: [color=#909090]%s[/color]."):format(activeBonuses) or "")
-end
-
 local function checkRewards(data)
 	local premium = g_game.getLocalPlayer():isPremium()
 	local rewardType = premium and data.premiumRewards or data.freeRewards
@@ -912,37 +893,25 @@ function updatePlayerRestingAreaState(zone, state, message)
 		return
 	end
 
-	if zone == ZONE.RESTING_AREA_ZONE and message and message ~= "" then
-		restingCondition.tooltipBar = message
-	else
-		restingCondition.tooltipBar = tr('')
+	local inside = zone == RESTING_AREA_ZONE
+	restingCondition.tooltipBar = inside and (message and message ~= '' and message or tr('Resting Area')) or ''
+	local hud = modules.game_healthcircle and modules.game_healthcircle.StatusIconBar
+	if hud then
+		hud.refreshIcons()
 	end
-
-	if StatusIconBar and StatusIconBar.refreshIcons then
-		StatusIconBar.refreshIcons()
-	end
-end
-
-local function onRestingAreaState(zone, state, message)
-	updatePlayerRestingAreaState(zone, state, message)
-
-	if ZONE.LAST_ZONE == zone then
-		return
-	end
-
-	ZONE.LAST_ZONE = zone
-
-	local gameInterface = modules.game_interface
-
-	if zone == ZONE.RESTING_AREA_ZONE then
-		gameInterface.processIcon(ZONE.NUMERIC_ICON_ID, function(icon)
-			icon:setTooltip(message)
-		end, true)
-	else
-		gameInterface.processIcon(ZONE.ICON_ID, function(icon)
+	modules.game_interface.processIcon(PlayerStates.Rewards, function(icon)
+		if inside then
+			icon:setTooltip(restingCondition.tooltipBar)
+			if icon:isHovered() then
+				g_tooltip.onWidgetHoverChange(icon, true)
+			end
+		else
+			if icon:isHovered() then
+				g_tooltip.onWidgetHoverChange(icon, false)
+			end
 			icon:destroy()
-		end)
-	end
+		end
+	end, inside)
 end
 
 local function onDailyReward(data)
@@ -1012,6 +981,26 @@ local function onCloseRewardWall()
 	hide(true)
 end
 
+local function stopRewardHighlightTimer()
+	if backgroundRewardTimerEvent then
+		removeEvent(backgroundRewardTimerEvent)
+		backgroundRewardTimerEvent = nil
+	end
+end
+
+local function scheduleRewardHighlight(nextRewardTime)
+	-- A clock rollback can put the next claim more than one day away.
+	local remaining = nextRewardTime - os.time()
+	if remaining <= 0 then
+		backgroundRewardTimerEvent = nil
+		updateButtonHighlight(true)
+		return
+	end
+	backgroundRewardTimerEvent = scheduleEvent(function()
+		scheduleRewardHighlight(nextRewardTime)
+	end, math.min(remaining, DAILY_REWARD_CYCLE) * 1000)
+end
+
 local function onOpenRewardWall(bonusShrines, nextRewardTime, dayStreakDay, wasDailyRewardTaken, errorMessage, tokens, timeLeft, dayStreakLevel, canGetReward)
 	if claimCloseResetEvent then
 		removeEvent(claimCloseResetEvent)
@@ -1027,19 +1016,9 @@ local function onOpenRewardWall(bonusShrines, nextRewardTime, dayStreakDay, wasD
 	local canClaim = (canGetReward == 2) or (canGetReward == nil and wasDailyRewardTaken == 0)
 	updateButtonHighlight(canClaim)
 
-	if backgroundRewardTimerEvent then
-		removeEvent(backgroundRewardTimerEvent)
-		backgroundRewardTimerEvent = nil
-	end
-
+	stopRewardHighlightTimer()
 	if not canClaim and nextRewardTime and nextRewardTime > os.time() then
-		local delay = (nextRewardTime - os.time()) * 1000
-		if delay > 0 and delay < 86400000 then
-			backgroundRewardTimerEvent = scheduleEvent(function()
-				backgroundRewardTimerEvent = nil
-				updateButtonHighlight(true)
-			end, delay)
-		end
+		scheduleRewardHighlight(nextRewardTime)
 	end
 
 	updateDailyRewards(dayStreakDay, wasDailyRewardTaken, nextRewardTime, canGetReward, timeLeft)
@@ -1050,7 +1029,8 @@ local function onOpenRewardWall(bonusShrines, nextRewardTime, dayStreakDay, wasD
 	end
 	connectOnServerError()
 	rewardWallController.ui.restingAreaPanel.restingAreaInfo.rewardStreakIcon:setText(dayStreakLevel)
-	updateRestingAreaBonusIcons(dayStreakLevel)
+	rewardStreak = dayStreakLevel or 0
+	updateRestingAreaBonusIcons()
 
 	updateStreakWarning(wasDailyRewardTaken, canGetReward)
 
@@ -1062,17 +1042,6 @@ local function onOpenRewardWall(bonusShrines, nextRewardTime, dayStreakDay, wasD
 	rewardWallController.ui.footerPanel.footerGold1.text:setText(tokens or 0)
 	rewardWallController.ui.restingAreaPanel.restingAreaInfo.rewardStreakIcon:setImageSource("/game_rewardwall/images/" .. getDayStreakIcon(dayStreakLevel))
 	rewardWallController.ui.footerPanel.footerGold2.text:setText(g_game.getLocalPlayer():getResourceBalance(ResourceTypes.DAILYREWARD_STREAK))
-end
-
-local function historyDescriptionMarginTop(descriptionLabel, text)
-	descriptionLabel:setText(text)
-	descriptionLabel:setTextWrap(false)
-
-	local wraps = descriptionLabel:getTextSize().width > descriptionLabel:getWidth()
-
-	descriptionLabel:setTextWrap(true)
-
-	return wraps and -3 or -16
 end
 
 local function onRewardHistory(rewardHistory)
@@ -1101,13 +1070,10 @@ local function onRewardHistory(rewardHistory)
 	for i, data in ipairs(rewardHistory) do
 		local row = g_ui.createWidget("historyData2", transferHistory)
 
-		row:setHeight(30)
 		row.date:setText(convert_timestamp(data[1]))
-		row.date:setMarginTop(-16)
 		row.Balance:setText(data[4])
-		row.Balance:setMarginTop(-12)
-		row.Balance:setTextOffset("-6 -2")
-		row.Description:setMarginTop(historyDescriptionMarginTop(row.Description, data[3]))
+		row.Description:setText(data[3])
+		row:setHeight(math.max(headerRow:getHeight(), row.Description:getTextSize().height + 2))
 		row:setBackgroundColor(i % 2 == 0 and "#ffffff12" or "#00000012")
 	end
 end
@@ -1214,6 +1180,22 @@ local function isWidgetOrChild(target, parent)
 		current = current:getParent()
 	end
 	return false
+end
+
+local function onPremiumChange(player)
+	if player ~= g_game.getLocalPlayer() then return end
+	updateRestingAreaBonusIcons()
+	local ui = rewardWallController.ui
+	if not ui or not ui:isVisible() then return end
+	premiumStatusWindwos(player:isPremium())
+	local hovered = g_ui.getRootWidget():recursiveGetChildByPos(g_window.getMousePosition())
+	for i = 1, 6 do
+		local icon = ui.restingAreaPanel.bonusIcons:getChildById("bonusIcon" .. i)
+		if isWidgetOrChild(hovered, icon) then
+			rewardWallController:onhoverBonus({target = icon, value = true})
+			break
+		end
+	end
 end
 
 local function isMouseOverInfoOrTriggers()
@@ -1614,16 +1596,18 @@ function rewardWallController:onInit()
 			clearInfoPanel()
 		end
 	end
+	rewardWallController:registerEvents(LocalPlayer, {onPremiumChange = onPremiumChange})
 	rewardWallController:registerEvents(g_game, {
 		onOpenRewardWall = onOpenRewardWall,
 		onCloseRewardWall = onCloseRewardWall,
 		onDailyReward = onDailyReward,
 		onRewardHistory = onRewardHistory,
-		onRestingAreaState = onRestingAreaState,
+		onRestingAreaState = updatePlayerRestingAreaState,
 		onDailyRewardCollectionState = onDailyRewardCollectionState,
 		onResourcesBalanceChange = onResourcesBalanceChange
 	})
 	setupRewardWallUi()
+	updateRestingAreaBonusIcons()
 	rewardWallController.updateButtonHighlight = updateButtonHighlight
 
 	Keybind.new('Windows', 'Open Reward Wall', 'Alt+Shift+R', '')
@@ -1642,6 +1626,7 @@ end
 
 function rewardWallController:onTerminate()
 	cancelClearInfoPanel()
+	stopRewardHighlightTimer()
 	stopDailyRewardSlotTimer()
 	stopRestingAreaTimer()
 
@@ -1662,13 +1647,13 @@ function rewardWallController:onGameStart()
 end
 
 function rewardWallController:onGameEnd()
+	rewardStreak = 0
+	updateRestingAreaBonusIcons()
+	updatePlayerRestingAreaState(0, 0, '')
 	stopDailyRewardSlotTimer()
 	stopRestingAreaTimer()
 
-	if backgroundRewardTimerEvent then
-		removeEvent(backgroundRewardTimerEvent)
-		backgroundRewardTimerEvent = nil
-	end
+	stopRewardHighlightTimer()
 	updateButtonHighlight(false)
 
 	if claimCloseResetEvent then
@@ -1811,8 +1796,9 @@ function rewardWallController:onhoverBonus(event)
 		return
 	end
 
-	local isPremium = g_game.getLocalPlayer():isPremium()
-	local bonusText = string.format("Allow [color=#909090]%s[/color]%s\nThis bonus is active because you are [color=%s]Premium[/color] and reached a reward streak of at least [color=#44AD25]%d[/color].%s", bonus.name, isPremium and "" or "[color=#ff0000](Locked)[/color]", isPremium and "#44AD25" or "#ff0000", bonus.id, isPremium and ("\n\nActive bonuses: [color=#909090]%s[/color]."):format(getBonusStrings(bonuses)) or "")
+	local status = unlockedStreak >= bonus.id and "[color=#44AD25]Unlocked[/color]" or "[color=#d33c3c]Locked[/color]"
+	local bonusText = string.format("%s (%s)\nRequires a reward streak of %d days%s.\nApplies in resting areas.",
+		bonus.name, status, bonus.id, bonus.id >= 4 and " and Premium status" or "")
 
 	showInfoPanelDescription(bonusText, true)
 end
@@ -1827,7 +1813,7 @@ function rewardWallController:onhoverStatusPlayer(event)
 	cancelClearInfoPanel()
 
 	local playerStatus = {
-		rewardStreakIcon = "This explains the reward streak system. You need to claim your daily reward between regular server saves to maintain your streak. At a streak of 2+, your character gets resting area bonuses. Free accounts can reach a maximum bonus at streak level 3, while premium players can reach higher levels. Characters on the same account share the streak.",
+		rewardStreakIcon = "Claim your daily reward each day to maintain your streak. Resting area bonuses start on day 2. Free accounts unlock bonuses up to day 3 and Premium accounts up to day 7.",
 		timeLeft = "This is an urgent notification to claim your daily reward within one minute (before the next server save) to raise your reward streak by 1. It mentions that 3 Daily Reward Jokers will be used to prevent resetting your streak. It also encourages raising your streak to benefit from bonuses in resting areas.",
 		restingAreaGold = "This explains how Daily Reward Jokers work. They help you maintain your streak on days when you can't claim your daily reward. Each character receives one Daily Reward Joker on the first day of each month. The message recommends collecting rewards daily to stay safe."
 	}

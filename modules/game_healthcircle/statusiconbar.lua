@@ -52,6 +52,9 @@ local function getConditionTooltipText(condition, showInfoOverride)
         return ''
     end
 
+    if condition.id == 'condition_restingarea' and condition.tooltipBar ~= '' then
+        return condition.tooltipBar
+    end
     return condition.tooltip or condition.tooltipBar or ''
 end
 
@@ -551,10 +554,7 @@ function StatusIconBar.isConditionActive(player, condition, states)
     end
 
     if condition.id == 'condition_restingarea' then
-        local resting = safeCall(player, 'getRestingAreaProtection')
-        if resting ~= nil then
-            return resting
-        end
+        return condition.tooltipBar ~= nil and condition.tooltipBar ~= ''
     end
 
     if condition.id == 'condition_taints' then
@@ -806,7 +806,13 @@ function StatusIconBar.refreshIcons(showInfoOverride)
         end
 
         applyIconWidgetStyle(container, condition)
-        container:setTooltip(getConditionTooltipText(condition, showInfoOverride))
+        local tooltip = getConditionTooltipText(condition, showInfoOverride)
+        if container:getTooltip() ~= tooltip then
+            container:setTooltip(tooltip)
+            if condition.id == 'condition_restingarea' and container:isHovered() then
+                g_tooltip.onWidgetHoverChange(container, tooltip ~= '')
+            end
+        end
         container.realHeight = container:getHeight()
 
         if isNew then
