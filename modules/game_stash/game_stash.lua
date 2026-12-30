@@ -9,6 +9,13 @@ local currentSizeLeft = 0
 local itemInfoCache = {}
 local getItemInfo -- Forward declaration for protocol callback
 local searchInput
+local DOUBLE_CLICK_MS = 200 -- UIWidget::onMousePress uses the same interval.
+local clickedEntry, clickedRow, firstPressAt, ctrlPress
+local function cancelClick()
+    if clickedRow and not clickedRow:isDestroyed() then clickedRow.clickFeedback:hide() end
+    clickedEntry, clickedRow, firstPressAt = nil, nil, nil
+    ctrlPress = false
+end
 local OPCODE_SUPPLY_STASH_REQUEST = 0x28
 local OPCODE_SUPPLY_STASH_SEND = 0x29
 local ITEM_DETAILS_INTERVAL = 350 -- Server cooldown for 0xC7 is 300 ms.
@@ -419,7 +426,13 @@ local function cancelDetails()
     changedPrices = {}
 end
 
-local function hideWindow()
+local function hideWindow(keepSelection)
+    cancelClick()
+    if keepSelection == true then
+        StashSelection.suspend()
+    else
+        StashSelection.clear()
+    end
     StashFilters.pauseCatalog()
     cancelDetails()
     g_modalManager.hide(window)
@@ -428,7 +441,12 @@ end
 
 local function showWindow()
     window:show()
-    g_modalManager.show(window)
+    g_modalManager.show(window, {onClose = function()
+        cancelClick()
+        StashSelection.clear()
+        StashFilters.pauseCatalog()
+        cancelDetails()
+    end})
     searchInput:focus()
     StashFilters.resumeCatalog(window)
 end
@@ -477,28 +495,52 @@ local function requestDetails()
     nextDetail()
 end
 
-local function retrieve(entry)
+local function retrieve(entry, secondClick)
+    if StashSelection.busy() then return end
     local pending = changedPrices
-    hideWindow()
+    hideWindow(true)
     changedPrices = pending
     StashRetrieve.open(withdrawWindow, entry, function()
         showWindow()
+        StashSelection.sync(currentItemData)
         if next(changedPrices) and StashFilters.updatePrices(window, currentItemData, changedPrices) then
             refreshItemList(true)
         end
         requestDetails()
     end, function(count)
+        StashSelection.noteWithdrawal()
         sendSupplyRequest(ACTION_WITHDRAW, entry.itemId, count, entry.tier)
-    end)
+    end, secondClick)
+end
+
+local function onRowPress(row, pos, button)
+    cancelClick()
+    if button ~= MouseLeftButton or StashSelection.busy() then return false end
+    clickedRow, clickedEntry, firstPressAt = row, row.stashEntry, g_clock.millis()
+    ctrlPress = g_keyboard.isCtrlPressed()
+    row.clickFeedback:show()
+    return true
 end
 
 local function onRowRelease(row, pos, button)
+    if button == MouseLeftButton and (clickedRow ~= row or clickedEntry ~= row.stashEntry
+        or not row:containsPoint(pos)) then
+        cancelClick()
+        return true
+    end
     if not row:containsPoint(pos) then return false end
+    if StashSelection.busy() then return true end
     local entry = row.stashEntry
     if button == MouseRightButton then
+        cancelClick()
         StashMenu.open(pos, entry, function() retrieve(entry) end, hideWindow)
     elseif button == MouseLeftButton then
-        retrieve(entry)
+        if ctrlPress or g_keyboard.isCtrlPressed() then
+            StashSelection.toggle(entry)
+        else
+            -- Open immediately. The dialog handles a second click at the original point.
+            retrieve(entry, {x = pos.x, y = pos.y, deadline = firstPressAt + DOUBLE_CLICK_MS})
+        end
     else
         return false
     end
@@ -516,6 +558,7 @@ function refreshItemList(keepScroll)
         if not row then
             row = g_ui.createWidget('StashItem', supplyItems)
             row.onDrop = onSupplyDrop
+            row.onMousePress = onRowPress
             row.onMouseRelease = onRowRelease
         end
         local old = row.stashEntry
@@ -523,6 +566,7 @@ function refreshItemList(keepScroll)
         if not old or old.itemId ~= entry.itemId then
             row:setItemId(entry.itemId)
         end
+        StashSelection.mark(row)
         if not old or old.itemId ~= entry.itemId or old.amount ~= entry.amount then
             row:setItemCount(math.min(entry.amount, 100))
             row.itemCountLabel:setText(tostring(entry.amount))
@@ -539,6 +583,8 @@ function refreshItemList(keepScroll)
 end
 
 function setup(itemData, sizeLeft)
+    cancelClick()
+    StashRetrieve.cancelQuickClick()
     if withdrawWindow:isVisible() then
         g_modalManager.hide(withdrawWindow)
         withdrawWindow:hide()
@@ -563,12 +609,18 @@ function setup(itemData, sizeLeft)
     StashFilters.populate(window, currentItemData)
     if not window:isVisible() then showWindow() end
     refreshItemList(true)
+    StashSelection.sync(currentItemData)
     requestDetails()
 end
 
 function toggle()
     if window:isVisible() then
-        hideWindow()
+        cancelClick()
+        if StashSelection.hasItems() then
+            StashSelection.clear()
+        else
+            hideWindow()
+        end
     elseif not withdrawWindow:isVisible() then
         requestOpen()
     end
@@ -579,6 +631,9 @@ function stowAll()
 end
 
 local function onGameEnd()
+    cancelClick()
+    StashRetrieve.cancelQuickClick()
+    StashSelection.clear()
     cancelDetails()
     unregisterProtocol()
     g_modalManager.hide(withdrawWindow)
@@ -604,6 +659,10 @@ function init()
     itemsContainer = window.itemsContainer
     supplyItems = itemsContainer.supplyItems
     searchInput = window.searchInput
+    StashSelection.init(window, supplyItems, cancelClick, function(entry)
+        sendSupplyRequest(ACTION_WITHDRAW, entry.itemId, entry.amount, entry.tier)
+    end)
+    window.closeButton.onClick = function() hideWindow() end
     StashFilters.init(window)
     for _, widget in ipairs({window, itemsContainer, supplyItems}) do
         widget.onDrop = onSupplyDrop
@@ -631,6 +690,7 @@ end
 function terminate()
     disconnect(g_game, events)
     onGameEnd()
+    StashSelection.terminate()
     window:destroy()
     withdrawWindow:destroy()
 end

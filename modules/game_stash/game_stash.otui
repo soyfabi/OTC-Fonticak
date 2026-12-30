@@ -97,6 +97,13 @@ SupplyStashWindow < NewMainWindow
     anchors.left: parent.left
     !text: tr('Manage Containers')
 
+  Label
+    anchors.verticalCenter: manageContainers.verticalCenter
+    anchors.horizontalCenter: parent.horizontalCenter
+    color: #b4b4b4
+    !text: tr('Double-click to retrieve all   |   Ctrl + click to select')
+    text-auto-resize: true
+
   Button
     id: closeButton
     size: 43 20
@@ -134,5 +141,13 @@ StashItem < UIItem
     text-align: right
     font: verdana-11px-rounded
     text-auto-resize: true
+
+  UIWidget
+    id: clickFeedback
+    anchors.fill: parent
+    background-color: #ffffff45
+    phantom: true
+    focusable: false
+    visible: false
 
 SupplyStashWindow

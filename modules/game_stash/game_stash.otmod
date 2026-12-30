@@ -3,7 +3,7 @@ Module
   description: Game stash
   author: Reddington#9222
   sandboxed: true
-  scripts: [ stash_filters, stash_retrieve, stash_contextmenu, game_stash ]
+  scripts: [ stash_filters, stash_retrieve, stash_contextmenu, stash_selection, game_stash ]
   autoload: true
   autoload-priority: 1001
   @onLoad: init()
