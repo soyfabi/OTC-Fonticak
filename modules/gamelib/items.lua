@@ -444,14 +444,25 @@ function ItemsDatabase.setRarityItem(widget, item, style)
         return
     end
 
+    -- Different Lua userdata can refer to the same native widget. Keep the
+    -- current assignment on the widget so older registry entries cannot repaint it.
+    widget._rarityItemId = item and resolveItemId(item) or nil
+    ItemsDatabase.rarityWidgets[widget] = widget._rarityItemId
     if not item then
-        ItemsDatabase.rarityWidgets[widget] = nil
         applyRarityToWidget(widget, 0, style)
         return
     end
 
-    ItemsDatabase.rarityWidgets[widget] = resolveItemId(item)
     applyRarityToWidget(widget, ItemsDatabase.getItemPrice(item), style)
+end
+
+local function refreshRarityWidget(widget, itemId, price)
+    if widget:isDestroyed() or widget._rarityItemId ~= itemId
+        or (widget.getItemId and widget:getItemId() ~= itemId) then
+        ItemsDatabase.rarityWidgets[widget] = nil
+        return
+    end
+    applyRarityToWidget(widget, price or ItemsDatabase.getItemPrice(itemId))
 end
 
 function ItemsDatabase.refreshItemRarity(itemId)
@@ -463,7 +474,7 @@ function ItemsDatabase.refreshItemRarity(itemId)
     local price = ItemsDatabase.getItemPrice(itemId)
     for widget, registeredItemId in pairs(ItemsDatabase.rarityWidgets) do
         if registeredItemId == itemId then
-            local success = pcall(applyRarityToWidget, widget, price)
+            local success = pcall(refreshRarityWidget, widget, itemId, price)
             if not success then
                 ItemsDatabase.rarityWidgets[widget] = nil
             end
@@ -473,9 +484,7 @@ end
 
 function ItemsDatabase.refreshAllItemRarity()
     for widget, itemId in pairs(ItemsDatabase.rarityWidgets) do
-        local success = pcall(function()
-            applyRarityToWidget(widget, ItemsDatabase.getItemPrice(itemId))
-        end)
+        local success = pcall(refreshRarityWidget, widget, itemId)
         if not success then
             ItemsDatabase.rarityWidgets[widget] = nil
         end

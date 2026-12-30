@@ -27,6 +27,7 @@ local ACTION_OPEN = 1
 local ACTION_STOW_ALL = 2
 local ACTION_WITHDRAW = 3
 local ACTION_STOW_ITEM = 4
+local ACTION_STOW_CONTAINER = 5
 local STOW_ACTION = 'Stow in Stash'
 
 local CATEGORY_ARMORS = MarketCategory and MarketCategory.Armors or 1
@@ -96,16 +97,16 @@ end
 
 -- Consume the drop even on failure. A normal move would target the physical
 -- locker container, whose contents are not part of the persistent stash.
-function stowDraggedItem(item)
+local function sendStowRequest(item, action)
 	local pos = item:getPosition()
-	if not pos or pos.x ~= 0xffff or item:isContainer() or item:getId() > 0xffff then
+	if not pos or pos.x ~= 0xffff or item:getId() > 0xffff then
 		return showStashDropBlockedMessage()
 	end
 	local protocol = g_game.getProtocolGame()
 	if not protocol then return true end
 	local msg = OutputMessage.create()
 	msg:addU8(OPCODE_SUPPLY_STASH_REQUEST)
-	msg:addU8(ACTION_STOW_ITEM)
+	msg:addU8(action)
 	msg:addU8(pos.y)
 	msg:addU8(pos.z)
 	msg:addU16(item:getId())
@@ -114,6 +115,11 @@ function stowDraggedItem(item)
 	msg:addU8(window:isVisible() and 1 or 0)
 	protocol:send(msg)
 	return true
+end
+
+function stowDraggedItem(item)
+    if item:isContainer() then return showStashDropBlockedMessage() end
+    return sendStowRequest(item, ACTION_STOW_ITEM)
 end
 
 local function stashAvailable()
@@ -138,7 +144,7 @@ local function stashAvailable()
 end
 
 function canStow(item)
-    if not item or not item:isItem() or item:isContainer() or not item:isPickupable()
+    if not item or not item:isItem() or not item:isPickupable()
         or item:isNotMoveable() or item:getId() > 0xffff then return false end
     local pos = item:getPosition()
     return pos and pos.x == 0xffff and ((pos.y >= 1 and pos.y <= 10)
@@ -154,7 +160,7 @@ local function inventoryItemAt(pos)
         if slot and slot:getClassName() == 'UIItem' and slot:containsPoint(pos) then
             if slot:isVirtual() or not slot:isVisible() then return nil end
             local item = slot:getItem()
-            if canStow(item) then return item end
+            if canStow(item) and not item:isContainer() then return item end
             return nil
         end
         widget = widget:getParent()
@@ -164,6 +170,12 @@ end
 function addStowOption(menu, item)
     if not canStow(item) then return end
     menu:addSeparator()
+    if item:isContainer() then
+        menu:addOption(tr('Stow All'), function()
+            if canStow(item) then sendStowRequest(item, ACTION_STOW_CONTAINER) end
+        end)
+        return
+    end
     menu:addOption(tr(STOW_ACTION), function()
         if canStow(item) then stowDraggedItem(item) end
     end, Keybind.formatActionShortcut('Loot', STOW_ACTION))
