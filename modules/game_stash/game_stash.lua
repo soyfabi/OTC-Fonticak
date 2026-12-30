@@ -90,23 +90,27 @@ local isMouseOverSupplyStash
 
 local function showStashDropBlockedMessage()
 	if modules.game_textmessage and modules.game_textmessage.displayFailureMessage then
-		modules.game_textmessage.displayFailureMessage("Drag a single item or stack from your inventory or depot box.")
+		modules.game_textmessage.displayFailureMessage("Drag an item, stack or backpack from your inventory or depot box.")
 	end
 	return true
 end
 
 -- Consume the drop even on failure. A normal move would target the physical
 -- locker container, whose contents are not part of the persistent stash.
-local function sendStowRequest(item, action)
+function stowDraggedItem(item)
 	local pos = item:getPosition()
 	if not pos or pos.x ~= 0xffff or item:getId() > 0xffff then
+		return showStashDropBlockedMessage()
+	end
+	local isContainer = item:isContainer()
+	if isContainer and (not item:isPickupable() or item:isNotMoveable()) then
 		return showStashDropBlockedMessage()
 	end
 	local protocol = g_game.getProtocolGame()
 	if not protocol then return true end
 	local msg = OutputMessage.create()
 	msg:addU8(OPCODE_SUPPLY_STASH_REQUEST)
-	msg:addU8(action)
+	msg:addU8(isContainer and ACTION_STOW_CONTAINER or ACTION_STOW_ITEM)
 	msg:addU8(pos.y)
 	msg:addU8(pos.z)
 	msg:addU16(item:getId())
@@ -115,11 +119,6 @@ local function sendStowRequest(item, action)
 	msg:addU8(window:isVisible() and 1 or 0)
 	protocol:send(msg)
 	return true
-end
-
-function stowDraggedItem(item)
-    if item:isContainer() then return showStashDropBlockedMessage() end
-    return sendStowRequest(item, ACTION_STOW_ITEM)
 end
 
 local function stashAvailable()
@@ -172,7 +171,7 @@ function addStowOption(menu, item)
     menu:addSeparator()
     if item:isContainer() then
         menu:addOption(tr('Stow All'), function()
-            if canStow(item) then sendStowRequest(item, ACTION_STOW_CONTAINER) end
+            if canStow(item) then stowDraggedItem(item) end
         end)
         return
     end
