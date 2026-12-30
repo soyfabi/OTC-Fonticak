@@ -96,11 +96,8 @@ local function prices(id, names)
             best = math.max(best, price)
         end
     end
+    -- DAT mean prices are NPC offers, not market transactions.
     local market = ItemsDatabase.serverMarketPrices[id] or 0
-    if market == 0 then
-        local thing = g_things.getThingType(id, ThingCategoryItem)
-        market = thing and thing:getMeanPrice() or 0
-    end
     return buyers, best, market
 end
 

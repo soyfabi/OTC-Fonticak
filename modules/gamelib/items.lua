@@ -7,7 +7,26 @@ ItemsDatabase.rarityWidgets = ItemsDatabase.rarityWidgets or setmetatable({}, { 
 
 local OPCODE_ITEM_VALUES = 0xC6
 local OPCODE_ITEM_DETAILS = 0xC7
-local MAX_SERVER_ITEM_ID = 65535
+local MAX_SERVER_ITEM_ID = 1000000
+local WIDE_ITEM_ID = 0xFEFF
+
+-- Custom server item IDs use a U16 or the escape marker followed by a U32.
+function ItemsDatabase.writeItemId(msg, id)
+    if id > 0xffff then
+        msg:addU16(WIDE_ITEM_ID)
+        msg:addU32(id)
+    else
+        msg:addU16(id)
+    end
+end
+
+function ItemsDatabase.readItemId(msg)
+    if msg:getUnreadSize() < 2 then return nil end
+    if msg:peekU16() ~= WIDE_ITEM_ID then return msg:getU16() end
+    if msg:getUnreadSize() < 6 then return nil end
+    msg:getU16()
+    return msg:getU32()
+end
 
 ItemsDatabase.rarityColors = {
     ["yellow"] = TextColors.lootYellow,
@@ -167,7 +186,7 @@ function ItemsDatabase.requestServerItemDetails(itemId)
 
     local msg = OutputMessage.create()
     msg:addU8(OPCODE_ITEM_DETAILS)
-    msg:addU16(itemId)
+    ItemsDatabase.writeItemId(msg, itemId)
     protocol:send(msg)
     return true
 end
@@ -690,7 +709,8 @@ local function onItemValuesOpcode(_, msg)
 
     local count = msg:getU16()
     for _ = 1, count do
-        local itemId = msg:getU16()
+        local itemId = ItemsDatabase.readItemId(msg)
+        if not itemId or msg:getUnreadSize() < 4 then break end
         local value = msg:getU32()
         ItemsDatabase.registerServerItemValue(itemId, value)
     end
@@ -702,7 +722,7 @@ local function onItemDetailsOpcode(_, msg)
         return false
     end
 
-    local itemId = msg:getU16()
+    local itemId = ItemsDatabase.readItemId(msg)
     if not itemId or itemId <= 0 then
         return true
     end

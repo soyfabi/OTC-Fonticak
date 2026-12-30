@@ -1346,7 +1346,6 @@ function terminate()
 	Keybind.delete('Windows', 'Open Boss Slots')
 
 	-- Hooked opcodes
-	ProtocolGame.unregisterOpcode(0x29)
 	if terminateBestiary then
 		terminateBestiary()
 	elseif unregisterBestiaryProtocol then

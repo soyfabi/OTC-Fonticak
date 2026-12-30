@@ -29,6 +29,7 @@ local ACTION_WITHDRAW = 3
 local ACTION_STOW_ITEM = 4
 local ACTION_STOW_CONTAINER = 5
 local STOW_ACTION = 'Stow in Stash'
+local lastStowRequest = g_clock.millis() % 0x80000000
 
 local CATEGORY_ARMORS = MarketCategory and MarketCategory.Armors or 1
 local CATEGORY_AMULETS = MarketCategory and MarketCategory.Amulets or 2
@@ -61,7 +62,7 @@ local function sendSupplyRequest(action, itemId, count, tier)
 			return
 		end
 
-		msg:addU16(itemId)
+		ItemsDatabase.writeItemId(msg, itemId)
 		msg:addU32(count)
 		msg:addU8(tier or 0)
 	end
@@ -74,15 +75,6 @@ local function getDraggedItem(widget)
 		return item
 	end
 
-	if widget and widget.getItem then
-		local ok, widgetItem = pcall(function()
-			return widget:getItem()
-		end)
-		if ok and widgetItem and widgetItem:isItem() then
-			return widgetItem
-		end
-	end
-
 	return nil
 end
 
@@ -90,7 +82,7 @@ local isMouseOverSupplyStash
 
 local function showStashDropBlockedMessage()
 	if modules.game_textmessage and modules.game_textmessage.displayFailureMessage then
-		modules.game_textmessage.displayFailureMessage("Drag an item, stack or backpack from your inventory or depot box.")
+		modules.game_textmessage.displayFailureMessage("Drag an item, a whole stack or a backpack from your inventory or depot box.")
 	end
 	return true
 end
@@ -103,10 +95,13 @@ local function sendStowRequest(item, source, slot)
 	msg:addU8(item:isContainer() and ACTION_STOW_CONTAINER or ACTION_STOW_ITEM)
 	msg:addU8(source)
 	msg:addU8(slot)
-	msg:addU16(item:getId())
+	ItemsDatabase.writeItemId(msg, item:getId())
 	msg:addU8(item:getTier() or 0)
+	-- Stash drops always transfer the whole source stack, never a split count.
 	msg:addU16(item:getCount())
 	msg:addU8(window:isVisible() and 1 or 0)
+	lastStowRequest = lastStowRequest + 1
+	msg:addU32(lastStowRequest)
 	protocol:send(msg)
 	return true
 end
@@ -114,9 +109,13 @@ end
 -- Always consume the drop to prevent a normal move into the physical locker.
 function stowDraggedItem(item)
     local pos = item:getPosition()
-    if not pos or pos.x ~= 0xffff or item:getId() > 0xffff
+    if not pos or pos.x ~= 0xffff
         or (item:isContainer() and (not item:isPickupable() or item:isNotMoveable())) then
         return showStashDropBlockedMessage()
+    end
+    if pos.y >= 1 and pos.y <= 10 and not item:isContainer() and not item:isStackable() then
+        modules.game_textmessage.displayFailureMessage(tr('Move equipped gear into a backpack before stowing it.'))
+        return true
     end
     return sendStowRequest(item, pos.y, pos.z)
 end
@@ -145,7 +144,7 @@ end
 function openContainerStowMenu(container, mousePos)
     local item = container:getContainerItem()
     if not item or not item:isContainer() or not item:isPickupable() or item:isNotMoveable()
-        or item:getId() > 0xffff or container:getName():lower() == 'browse field'
+        or container:getName():lower() == 'browse field'
         or container:isClosed() or not stashAvailable() then return false end
 
     local menu = g_ui.createWidget('PopupMenu')
@@ -161,9 +160,9 @@ end
 
 local function canStow(item)
     if not item or not item:isItem() or not item:isPickupable()
-        or item:isNotMoveable() or item:getId() > 0xffff then return false end
+        or item:isNotMoveable() then return false end
     local pos = item:getPosition()
-    return pos and pos.x == 0xffff and ((pos.y >= 1 and pos.y <= 10)
+    return pos and pos.x == 0xffff and ((pos.y >= 1 and pos.y <= 10 and (item:isContainer() or item:isStackable()))
         or (pos.y >= 64 and pos.y < 80 and item:getParentContainer() ~= nil)) and stashAvailable()
 end
 
@@ -310,32 +309,40 @@ local function registerProtocol()
 				local itemData = {}
 				local count = msg:getU16()
 				for i = 1, count do
-					if msg:getUnreadSize() < 7 then break end
+					local id = ItemsDatabase.readItemId(msg)
+					if not id or msg:getUnreadSize() < 7 then return end
 					table.insert(itemData, {
-						itemId = msg:getU16(),
+						itemId = id,
 						amount = msg:getU32(),
 						tier = msg:getU8()
 					})
 				end
 
+				if msg:getUnreadSize() < 2 then return end
 				local sizeLeft = msg:getU16()
+				local refreshOnly = sizeLeft >= 0x8000
+				if refreshOnly then sizeLeft = sizeLeft - 0x8000 end
 
-				-- Details belong to 0x29. Only the 0x5354 format includes a U32 price per row.
+				-- Optional metadata must not prevent rendering the complete stash rows.
 				if msg:getUnreadSize() >= 2 then
 					local marker = msg:peekU16()
 					local hasPrice = marker == SUPPLY_STASH_DETAILS_MARKER
 					local detailCount = 0
 					if hasPrice or marker == LEGACY_STASH_DETAILS_MARKER or marker == 0x0053 or marker == 0x5300 then
 						msg:getU16()
-						detailCount = msg:getU16()
+						if msg:getUnreadSize() >= 2 then detailCount = msg:getU16() end
 					elseif marker == count and count > 0 then
 						detailCount = msg:getU16()
 					end
-					for i = 1, detailCount do
-						local id = msg:getU16()
+					local tailSize = hasPrice and 7 or 3
+					for i = 1, math.min(detailCount, count) do
+						local id = ItemsDatabase.readItemId(msg)
+						if not id or msg:getUnreadSize() < 2
+								or msg:getUnreadSize() < 2 + msg:peekU16() + tailSize then break end
 						local name = msg:getString()
 						local cat = msg:getU16()
 						local stack = msg:getU8()
+						-- 0x5354 carries ItemType:getDefaultPrice(). The market average arrives in 0xC7.
 						local price = hasPrice and msg:getU32() or 0
 						if price > 0 and ItemsDatabase.getItemValue(id) ~= price then
 							ItemsDatabase.registerServerItemValue(id, price)
@@ -350,7 +357,7 @@ local function registerProtocol()
 					end
 				end
 
-				setup(itemData, sizeLeft)
+				if not refreshOnly or window:isVisible() then setup(itemData, sizeLeft) end
 			end)
 			if not ok then g_logger.error("Stash: " .. tostring(err)) end
 			return true

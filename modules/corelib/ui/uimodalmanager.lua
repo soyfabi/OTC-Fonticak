@@ -11,15 +11,17 @@ local blockerPool = {}
 local blockerParents = {}
 local MODAL_HOTKEY_BLOCK_SOURCE = "g_modal_manager"
 local modalHotkeyBlockId
+local modalHotkeysPaused = false
 local pruneOrphanEvent = nil
 
 local function acquireModalHotkeyBlock()
-	if modalHotkeyBlockId then
+	if modalHotkeysPaused then
 		return
 	end
-
-	if HotkeyUtils and HotkeyUtils.disableHotkeys then
-		modalHotkeyBlockId = HotkeyUtils.disableHotkeys(MODAL_HOTKEY_BLOCK_SOURCE)
+	modalHotkeysPaused = true
+	local hotkeys = modules.game_hotkeys
+	if hotkeys and hotkeys.disableHotkeys then
+		modalHotkeyBlockId = hotkeys.disableHotkeys(MODAL_HOTKEY_BLOCK_SOURCE)
 	end
 
 	if modules.game_actionbar and modules.game_actionbar.pauseHotkeys then
@@ -28,12 +30,13 @@ local function acquireModalHotkeyBlock()
 end
 
 local function releaseModalHotkeyBlock()
-	if not modalHotkeyBlockId then
+	if not modalHotkeysPaused then
 		return
 	end
-
-	if HotkeyUtils and HotkeyUtils.enableHotkeys then
-		HotkeyUtils.enableHotkeys(modalHotkeyBlockId)
+	modalHotkeysPaused = false
+	local hotkeys = modules.game_hotkeys
+	if modalHotkeyBlockId and hotkeys and hotkeys.enableHotkeys then
+		hotkeys.enableHotkeys(modalHotkeyBlockId)
 	end
 
 	modalHotkeyBlockId = nil

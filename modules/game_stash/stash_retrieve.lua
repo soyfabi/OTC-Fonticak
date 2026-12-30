@@ -96,7 +96,8 @@ function StashRetrieve.open(dialog, entry, onCancel, onConfirm, secondClick)
             end
             local count = math.max(1, math.min(entry.amount, tonumber(input) or 1))
             bar:setValue(count)
-            digits = input == '' and '' or tostring(count)
+            -- The slider clamps 0 to 1. Keep the typed buffer independent of it.
+            digits = input
         end
         return true
     end
