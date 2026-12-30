@@ -95,30 +95,30 @@ local function showStashDropBlockedMessage()
 	return true
 end
 
--- Consume the drop even on failure. A normal move would target the physical
--- locker container, whose contents are not part of the persistent stash.
-function stowDraggedItem(item)
-	local pos = item:getPosition()
-	if not pos or pos.x ~= 0xffff or item:getId() > 0xffff then
-		return showStashDropBlockedMessage()
-	end
-	local isContainer = item:isContainer()
-	if isContainer and (not item:isPickupable() or item:isNotMoveable()) then
-		return showStashDropBlockedMessage()
-	end
+local function sendStowRequest(item, source, slot)
 	local protocol = g_game.getProtocolGame()
 	if not protocol then return true end
 	local msg = OutputMessage.create()
 	msg:addU8(OPCODE_SUPPLY_STASH_REQUEST)
-	msg:addU8(isContainer and ACTION_STOW_CONTAINER or ACTION_STOW_ITEM)
-	msg:addU8(pos.y)
-	msg:addU8(pos.z)
+	msg:addU8(item:isContainer() and ACTION_STOW_CONTAINER or ACTION_STOW_ITEM)
+	msg:addU8(source)
+	msg:addU8(slot)
 	msg:addU16(item:getId())
 	msg:addU8(item:getTier() or 0)
 	msg:addU16(item:getCount())
 	msg:addU8(window:isVisible() and 1 or 0)
 	protocol:send(msg)
 	return true
+end
+
+-- Always consume the drop to prevent a normal move into the physical locker.
+function stowDraggedItem(item)
+    local pos = item:getPosition()
+    if not pos or pos.x ~= 0xffff or item:getId() > 0xffff
+        or (item:isContainer() and (not item:isPickupable() or item:isNotMoveable())) then
+        return showStashDropBlockedMessage()
+    end
+    return sendStowRequest(item, pos.y, pos.z)
 end
 
 local function stashAvailable()
@@ -142,7 +142,24 @@ local function stashAvailable()
     return false
 end
 
-function canStow(item)
+function openContainerStowMenu(container, mousePos)
+    local item = container:getContainerItem()
+    if not item or not item:isContainer() or not item:isPickupable() or item:isNotMoveable()
+        or item:getId() > 0xffff or container:getName():lower() == 'browse field'
+        or container:isClosed() or not stashAvailable() then return false end
+
+    local menu = g_ui.createWidget('PopupMenu')
+    menu:addOption(tr('Stow All'), function()
+        if not container:isClosed() and container.window and stashAvailable() then
+            -- Source zero identifies the open container itself, not a slot inside it.
+            sendStowRequest(item, 0, container:getId())
+        end
+    end)
+    menu:display(mousePos)
+    return true
+end
+
+local function canStow(item)
     if not item or not item:isItem() or not item:isPickupable()
         or item:isNotMoveable() or item:getId() > 0xffff then return false end
     local pos = item:getPosition()

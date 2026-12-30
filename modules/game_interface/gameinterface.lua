@@ -1817,12 +1817,6 @@ function processMouseAction(menuPosition, mouseButton, autoWalkPos, lookThing, u
         return true
     end
 
-    if mouseButton == MouseRightButton and keyboardModifiers == KeyboardNoModifier
-        and modules.game_stash and modules.game_stash.canStow and modules.game_stash.canStow(lookThing) then
-        createThingMenu(menuPosition, lookThing, useThing, creatureThing)
-        return true
-    end
-
     if mouseButton == MouseRightButton and keyboardModifiers == KeyboardCtrlModifier then
         if lookThing or useThing or creatureThing then
             createThingMenu(menuPosition, lookThing, useThing, creatureThing)
