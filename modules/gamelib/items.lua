@@ -12,12 +12,18 @@ local WIDE_ITEM_ID = 0xFEFF
 
 -- Custom server item IDs use a U16 or the escape marker followed by a U32.
 function ItemsDatabase.writeItemId(msg, id)
+    -- The server reserves 0xFEFF for the escape and 0xFF00..0xFFFF for commands.
+    if type(id) ~= 'number' or id < 1 or id > MAX_SERVER_ITEM_ID or id % 1 ~= 0
+        or (id >= WIDE_ITEM_ID and id <= 0xffff) then
+        return false
+    end
     if id > 0xffff then
         msg:addU16(WIDE_ITEM_ID)
         msg:addU32(id)
     else
         msg:addU16(id)
     end
+    return true
 end
 
 function ItemsDatabase.readItemId(msg)
@@ -186,7 +192,7 @@ function ItemsDatabase.requestServerItemDetails(itemId)
 
     local msg = OutputMessage.create()
     msg:addU8(OPCODE_ITEM_DETAILS)
-    ItemsDatabase.writeItemId(msg, itemId)
+    if not ItemsDatabase.writeItemId(msg, itemId) then return false end
     protocol:send(msg)
     return true
 end

@@ -62,7 +62,7 @@ local function sendSupplyRequest(action, itemId, count, tier)
 			return
 		end
 
-		ItemsDatabase.writeItemId(msg, itemId)
+		if not ItemsDatabase.writeItemId(msg, itemId) then return end
 		msg:addU32(count)
 		msg:addU8(tier or 0)
 	end
@@ -95,7 +95,9 @@ local function sendStowRequest(item, source, slot)
 	msg:addU8(item:isContainer() and ACTION_STOW_CONTAINER or ACTION_STOW_ITEM)
 	msg:addU8(source)
 	msg:addU8(slot)
-	ItemsDatabase.writeItemId(msg, item:getId())
+	if not ItemsDatabase.writeItemId(msg, item:getId()) then
+		return showStashDropBlockedMessage()
+	end
 	msg:addU8(item:getTier() or 0)
 	-- Stash drops always transfer the whole source stack, never a split count.
 	msg:addU16(item:getCount())
@@ -343,9 +345,9 @@ local function registerProtocol()
 						local cat = msg:getU16()
 						local stack = msg:getU8()
 						-- 0x5354 carries ItemType:getDefaultPrice(). The market average arrives in 0xC7.
-						local price = hasPrice and msg:getU32() or 0
-						if price > 0 and ItemsDatabase.getItemValue(id) ~= price then
-							ItemsDatabase.registerServerItemValue(id, price)
+						local defaultPrice = hasPrice and msg:getU32() or 0
+						if defaultPrice > 0 and ItemsDatabase.getItemValue(id) == 0 then
+							ItemsDatabase.registerServerItemValue(id, defaultPrice)
 						end
 						-- The custom stash uses 25 for fists and can classify priced potions as valuables.
 						if cat == 25 then
