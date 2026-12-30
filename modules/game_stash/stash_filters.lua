@@ -47,7 +47,45 @@ function StashFilters.init(window)
     end
 end
 
-local traders
+local traders = {}
+local scanEvent, catalog
+local cursor = 1
+local catalogReady = false
+
+-- Populate the stash first. Read the remaining merchants between frames.
+function StashFilters.resumeCatalog(window)
+    if catalogReady or scanEvent then return end
+    local function scan()
+        scanEvent = nil
+        if not window:isVisible() then return end
+        catalog = catalog or g_things.findThingTypeByAttr(ThingAttrMarket, ThingCategoryItem) or {}
+        local deadline = g_clock.millis() + 2
+        local last = math.min(#catalog, cursor + 95)
+        while cursor <= last do
+            local thing = catalog[cursor]
+            cursor = cursor + 1
+            for _, npc in ipairs(thing:getNpcSaleData() or {}) do
+                if (npc.buyPrice or 0) > 0 and npc.name and npc.name ~= '' then
+                    traders[npc.name] = 'Sell to ' .. npc.name
+                end
+            end
+            if g_clock.millis() >= deadline then break end
+        end
+        if cursor <= #catalog then
+            scanEvent = scheduleEvent(scan, 16)
+        else
+            catalogReady, catalog = true, nil
+            fill(window.traderFilter, 'No Trader Selected', traders)
+        end
+    end
+    scanEvent = scheduleEvent(scan, 60)
+end
+
+function StashFilters.pauseCatalog()
+    if scanEvent then removeEvent(scanEvent) end
+    scanEvent = nil
+end
+
 local function prices(id, names)
     local buyers, best = {}, 0
     for _, npc in ipairs(ItemsDatabase.getNpcSaleData(id) or {}) do
@@ -67,7 +105,8 @@ local function prices(id, names)
 end
 
 function StashFilters.reset()
-    traders = nil
+    StashFilters.pauseCatalog()
+    traders, catalog, cursor, catalogReady = {}, nil, 1, false
 end
 
 function StashFilters.updatePrices(window, entries, changed)
@@ -90,17 +129,6 @@ function StashFilters.updatePrices(window, entries, changed)
 end
 
 function StashFilters.populate(window, entries)
-    if not traders then
-        traders = {}
-        -- Keep the full trader selector available even in an empty stash.
-        for _, thing in pairs(g_things.findThingTypeByAttr(ThingAttrMarket, ThingCategoryItem) or {}) do
-            for _, npc in ipairs(thing:getNpcSaleData() or {}) do
-                if (npc.buyPrice or 0) > 0 and npc.name and npc.name ~= '' then
-                    traders[npc.name] = 'Sell to ' .. npc.name
-                end
-            end
-        end
-    end
     local categories = {}
     for _, entry in ipairs(entries) do
         local id = entry.category

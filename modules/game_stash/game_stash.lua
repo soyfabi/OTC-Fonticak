@@ -393,23 +393,23 @@ local function cancelDetails()
 end
 
 local function hideWindow()
+    StashFilters.pauseCatalog()
     cancelDetails()
-    window:unlock()
+    g_modalManager.hide(window)
     window:hide()
-    modules.game_interface.getRootPanel():focus()
 end
 
 local function showWindow()
     window:show()
-    window:raise()
-    window:lock()
+    g_modalManager.show(window)
     searchInput:focus()
+    StashFilters.resumeCatalog(window)
 end
 
 local function onDetails(id)
-    if not activeIds[id] or not window:isVisible() then return end
+    if not activeIds[id] or not (window:isVisible() or withdrawWindow:isVisible()) then return end
     changedPrices[id] = true
-    if refreshEvent then return end
+    if refreshEvent or not window:isVisible() then return end
     refreshEvent = scheduleEvent(function()
         refreshEvent = nil
         if not window:isVisible() then return end
@@ -451,15 +451,31 @@ local function requestDetails()
 end
 
 local function retrieve(entry)
+    local pending = changedPrices
     hideWindow()
+    changedPrices = pending
     StashRetrieve.open(withdrawWindow, entry, function()
         showWindow()
-        StashFilters.populate(window, currentItemData)
-        refreshItemList(true)
+        if next(changedPrices) and StashFilters.updatePrices(window, currentItemData, changedPrices) then
+            refreshItemList(true)
+        end
         requestDetails()
     end, function(count)
         sendSupplyRequest(ACTION_WITHDRAW, entry.itemId, count, entry.tier)
     end)
+end
+
+local function onRowRelease(row, pos, button)
+    if not row:containsPoint(pos) then return false end
+    local entry = row.stashEntry
+    if button == MouseRightButton then
+        StashMenu.open(pos, entry, function() retrieve(entry) end, hideWindow)
+    elseif button == MouseLeftButton then
+        retrieve(entry)
+    else
+        return false
+    end
+    return true
 end
 
 function refreshItemList(keepScroll)
@@ -467,24 +483,28 @@ function refreshItemList(keepScroll)
     local offset = keepScroll == true and scroll:getValue() or 0
     local entries = StashFilters.list(window, currentItemData)
     local rows = supplyItems:getChildren()
+    if #entries ~= #rows then supplyItems:disableUpdateTemporarily() end
     for i, entry in ipairs(entries) do
-        local row = rows[i] or g_ui.createWidget('StashItem', supplyItems)
-        row:setItemId(entry.itemId)
-        row:setItemCount(math.min(entry.amount, 100))
-        ItemsDatabase.setTier(row, entry.tier)
-        row.itemCountLabel:setText(tostring(entry.amount))
-        row:setTooltip(entry.displayName)
-        row.onDrop = onSupplyDrop
-        row.onMouseRelease = function(self, pos, button)
-            if not self:containsPoint(pos) then return false end
-            if button == MouseRightButton then
-                StashMenu.open(pos, entry, function() retrieve(entry) end, hideWindow)
-            elseif button == MouseLeftButton then
-                retrieve(entry)
-            else
-                return false
-            end
-            return true
+        local row = rows[i]
+        if not row then
+            row = g_ui.createWidget('StashItem', supplyItems)
+            row.onDrop = onSupplyDrop
+            row.onMouseRelease = onRowRelease
+        end
+        local old = row.stashEntry
+        row.stashEntry = entry
+        if not old or old.itemId ~= entry.itemId then
+            row:setItemId(entry.itemId)
+        end
+        if not old or old.itemId ~= entry.itemId or old.amount ~= entry.amount then
+            row:setItemCount(math.min(entry.amount, 100))
+            row.itemCountLabel:setText(tostring(entry.amount))
+        end
+        if not old or old.tier ~= entry.tier then
+            ItemsDatabase.setTier(row, entry.tier)
+        end
+        if not old or old.displayName ~= entry.displayName then
+            row:setTooltip(entry.displayName)
         end
     end
     for i = #rows, #entries + 1, -1 do rows[i]:destroy() end
@@ -493,7 +513,7 @@ end
 
 function setup(itemData, sizeLeft)
     if withdrawWindow:isVisible() then
-        withdrawWindow:unlock()
+        g_modalManager.hide(withdrawWindow)
         withdrawWindow:hide()
     end
     activeIds, currentItemData = {}, {}
@@ -534,7 +554,7 @@ end
 local function onGameEnd()
     cancelDetails()
     unregisterProtocol()
-    if withdrawWindow:isVisible() then withdrawWindow:unlock() end
+    g_modalManager.hide(withdrawWindow)
     withdrawWindow:hide()
     if window:isVisible() then hideWindow() end
     currentItemData, activeIds, itemInfoCache = {}, {}, {}

@@ -23,7 +23,7 @@ function StashRetrieve.open(dialog, entry, onCancel, onConfirm)
 
     local function finish(confirmed)
         if not dialog:isVisible() then return end
-        dialog:unlock()
+        g_modalManager.hide(dialog)
         dialog:hide()
         if confirmed then
             onConfirm(bar:getValue())
@@ -61,7 +61,5 @@ function StashRetrieve.open(dialog, entry, onCancel, onConfirm)
         return true
     end
     dialog:show()
-    dialog:raise()
-    dialog:lock()
-    dialog:focus()
+    g_modalManager.show(dialog)
 end

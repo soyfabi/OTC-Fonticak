@@ -1,5 +1,5 @@
 WithdrawWindow < NewMainWindow
-  size: 244 143
+  size: 244 154
   padding: 29 16 16 16
   visible: false
   !text: tr('Retrieve Items')
@@ -16,7 +16,8 @@ WithdrawWindow < NewMainWindow
     anchors.right: parent.right
     margin-left: 10
     font: Verdana Bold-11px
-    height: 41
+    height: 45
+    text-align: topLeft
     text-wrap: true
     !text: tr('Set or type the number of items you want to retrieve')
 
@@ -25,7 +26,7 @@ WithdrawWindow < NewMainWindow
     anchors.top: infoLabel.bottom
     anchors.left: infoLabel.left
     anchors.right: parent.right
-    margin-top: 3
+    margin-top: 9
     step: 1
     show-buttons: true
 
