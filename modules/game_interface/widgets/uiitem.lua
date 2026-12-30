@@ -110,6 +110,15 @@ function UIItem:onDrop(widget, mousePos, forced)
         return false
     end
 
+    if not self:isVirtual() and self:getItemId() == 28750 then
+        local stash = modules.game_stash
+        if stash and stash.stowDraggedItem then
+            return stash.stowDraggedItem(item)
+        end
+        modules.game_textmessage.displayFailureMessage("Supply stash is unavailable.")
+        return true
+    end
+
     if item:getCount() > 1 then
         modules.game_interface.moveStackableItem(item, toPos)
     else

@@ -19,6 +19,7 @@ local SUPPLY_STASH_ITEM_ID = 28750
 local ACTION_OPEN = 1
 local ACTION_STOW_ALL = 2
 local ACTION_WITHDRAW = 3
+local ACTION_STOW_ITEM = 4
 
 local CATEGORY_ARMORS = MarketCategory and MarketCategory.Armors or 1
 local CATEGORY_AMULETS = MarketCategory and MarketCategory.Amulets or 2
@@ -80,8 +81,30 @@ local isMouseOverSupplyStash
 
 local function showStashDropBlockedMessage()
 	if modules.game_textmessage and modules.game_textmessage.displayFailureMessage then
-		modules.game_textmessage.displayFailureMessage("Put items in Depot Locker boxes 1 to 15, then right-click an empty space in the Stash and select Stow All.")
+		modules.game_textmessage.displayFailureMessage("Drag a single item or stack from your inventory or depot box.")
 	end
+	return true
+end
+
+-- Consume the drop even on failure. A normal move would target the physical
+-- locker container, whose contents are not part of the persistent stash.
+function stowDraggedItem(item)
+	local pos = item:getPosition()
+	if not pos or pos.x ~= 0xffff or item:isContainer() or item:getId() > 0xffff then
+		return showStashDropBlockedMessage()
+	end
+	local protocol = g_game.getProtocolGame()
+	if not protocol then return true end
+	local msg = OutputMessage.create()
+	msg:addU8(OPCODE_SUPPLY_STASH_REQUEST)
+	msg:addU8(ACTION_STOW_ITEM)
+	msg:addU8(pos.y)
+	msg:addU8(pos.z)
+	msg:addU16(item:getId())
+	msg:addU8(item:getTier() or 0)
+	msg:addU16(item:getCount())
+	msg:addU8(window:isVisible() and 1 or 0)
+	protocol:send(msg)
 	return true
 end
 
@@ -131,6 +154,10 @@ function shouldBlockItemDrop(targetWidget, draggedWidget, mousePos)
 end
 
 local function onSupplyDrop(self, widget, mousePos)
+	local item = getDraggedItem(widget)
+	if item and itemsContainer:containsPoint(mousePos) then
+		return stowDraggedItem(item)
+	end
 	return shouldBlockItemDrop(self, widget, mousePos)
 end
 
