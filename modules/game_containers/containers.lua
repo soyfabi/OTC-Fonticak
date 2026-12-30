@@ -1201,6 +1201,12 @@ function onContainerOpen(container, previousContainer)
     containerWindow.onMouseRelease = function(widget, mousePos, mouseButton)
         local isLocked = containerWindow.isLocked and containerWindow:isLocked()
         containerWindow:setDraggable(not isLocked)
+        if mouseButton == MouseRightButton and containerItemWidget:containsPoint(mousePos) then
+            local stash = modules.game_stash
+            if stash and stash.openContainerStowMenu then
+                return stash.openContainerStowMenu(container, mousePos)
+            end
+        end
     end
     containerWindow.onDrop = function(container, widget, mousePos)
         if containerPanel:getChildByPos(mousePos) then

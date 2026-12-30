@@ -1692,6 +1692,11 @@ function createThingMenu(menuPosition, lookThing, useThing, creatureThing)
         menu:addOption("ID: " .. useThingId, function() g_window.setClipboardText(useThingId) end)
     end
 
+    local stash = modules.game_stash
+    if stash and stash.addStowOption then
+        stash.addStowOption(menu, lookThing)
+    end
+
     if g_game.isQuickLootEnabled() and modules.game_quickloot and lookThing and not lookThing:isCreature() and lookThing:isPickupable() then
         local quickLoot = modules.game_quickloot.QuickLoot
         menu.addSeparator(menu)

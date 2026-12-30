@@ -1,12 +1,38 @@
 ItemsDatabase = {}
 
 ItemsDatabase.serverValues = ItemsDatabase.serverValues or {}
+ItemsDatabase.serverMarketPrices = {}
 ItemsDatabase.serverNpcSaleData = ItemsDatabase.serverNpcSaleData or {}
 ItemsDatabase.rarityWidgets = ItemsDatabase.rarityWidgets or setmetatable({}, { __mode = 'k' })
 
 local OPCODE_ITEM_VALUES = 0xC6
 local OPCODE_ITEM_DETAILS = 0xC7
-local MAX_SERVER_ITEM_ID = 65535
+local MAX_SERVER_ITEM_ID = 1000000
+local WIDE_ITEM_ID = 0xFEFF
+
+-- Custom server item IDs use a U16 or the escape marker followed by a U32.
+function ItemsDatabase.writeItemId(msg, id)
+    -- The server reserves 0xFEFF for the escape and 0xFF00..0xFFFF for commands.
+    if type(id) ~= 'number' or id < 1 or id > MAX_SERVER_ITEM_ID or id % 1 ~= 0
+        or (id >= WIDE_ITEM_ID and id <= 0xffff) then
+        return false
+    end
+    if id > 0xffff then
+        msg:addU16(WIDE_ITEM_ID)
+        msg:addU32(id)
+    else
+        msg:addU16(id)
+    end
+    return true
+end
+
+function ItemsDatabase.readItemId(msg)
+    if msg:getUnreadSize() < 2 then return nil end
+    if msg:peekU16() ~= WIDE_ITEM_ID then return msg:getU16() end
+    if msg:getUnreadSize() < 6 then return nil end
+    msg:getU16()
+    return msg:getU32()
+end
 
 ItemsDatabase.rarityColors = {
     ["yellow"] = TextColors.lootYellow,
@@ -68,6 +94,7 @@ end
 
 function ItemsDatabase.clearServerItemValues()
     ItemsDatabase.serverValues = {}
+    ItemsDatabase.serverMarketPrices = {}
     ItemsDatabase.serverNpcSaleData = {}
 end
 
@@ -165,7 +192,7 @@ function ItemsDatabase.requestServerItemDetails(itemId)
 
     local msg = OutputMessage.create()
     msg:addU8(OPCODE_ITEM_DETAILS)
-    msg:addU16(itemId)
+    if not ItemsDatabase.writeItemId(msg, itemId) then return false end
     protocol:send(msg)
     return true
 end
@@ -442,14 +469,25 @@ function ItemsDatabase.setRarityItem(widget, item, style)
         return
     end
 
+    -- Different Lua userdata can refer to the same native widget. Keep the
+    -- current assignment on the widget so older registry entries cannot repaint it.
+    widget._rarityItemId = item and resolveItemId(item) or nil
+    ItemsDatabase.rarityWidgets[widget] = widget._rarityItemId
     if not item then
-        ItemsDatabase.rarityWidgets[widget] = nil
         applyRarityToWidget(widget, 0, style)
         return
     end
 
-    ItemsDatabase.rarityWidgets[widget] = resolveItemId(item)
     applyRarityToWidget(widget, ItemsDatabase.getItemPrice(item), style)
+end
+
+local function refreshRarityWidget(widget, itemId, price)
+    if widget:isDestroyed() or widget._rarityItemId ~= itemId
+        or (widget.getItemId and widget:getItemId() ~= itemId) then
+        ItemsDatabase.rarityWidgets[widget] = nil
+        return
+    end
+    applyRarityToWidget(widget, price or ItemsDatabase.getItemPrice(itemId))
 end
 
 function ItemsDatabase.refreshItemRarity(itemId)
@@ -461,7 +499,7 @@ function ItemsDatabase.refreshItemRarity(itemId)
     local price = ItemsDatabase.getItemPrice(itemId)
     for widget, registeredItemId in pairs(ItemsDatabase.rarityWidgets) do
         if registeredItemId == itemId then
-            local success = pcall(applyRarityToWidget, widget, price)
+            local success = pcall(refreshRarityWidget, widget, itemId, price)
             if not success then
                 ItemsDatabase.rarityWidgets[widget] = nil
             end
@@ -471,9 +509,7 @@ end
 
 function ItemsDatabase.refreshAllItemRarity()
     for widget, itemId in pairs(ItemsDatabase.rarityWidgets) do
-        local success = pcall(function()
-            applyRarityToWidget(widget, ItemsDatabase.getItemPrice(itemId))
-        end)
+        local success = pcall(refreshRarityWidget, widget, itemId)
         if not success then
             ItemsDatabase.rarityWidgets[widget] = nil
         end
@@ -679,7 +715,8 @@ local function onItemValuesOpcode(_, msg)
 
     local count = msg:getU16()
     for _ = 1, count do
-        local itemId = msg:getU16()
+        local itemId = ItemsDatabase.readItemId(msg)
+        if not itemId or msg:getUnreadSize() < 4 then break end
         local value = msg:getU32()
         ItemsDatabase.registerServerItemValue(itemId, value)
     end
@@ -691,14 +728,14 @@ local function onItemDetailsOpcode(_, msg)
         return false
     end
 
-    local itemId = msg:getU16()
+    local itemId = ItemsDatabase.readItemId(msg)
     if not itemId or itemId <= 0 then
         return true
     end
 
     local defaultValue = msg:getU32()
     msg:getU32() -- default buy price
-    msg:getU32() -- average market price
+    ItemsDatabase.serverMarketPrices[itemId] = msg:getU32()
 
     local descriptionsSize = msg:getU8()
     for _ = 1, descriptionsSize do
@@ -731,9 +768,7 @@ local function onItemDetailsOpcode(_, msg)
         ItemsDatabase.registerServerNpcSaleData(itemId, npcSaleData)
     end
 
-    if g_game.onItemDetails then
-        g_game.onItemDetails(itemId, defaultValue, npcSaleData)
-    end
+    signalcall(g_game.onItemDetails, itemId, defaultValue, npcSaleData)
     return true
 end
 

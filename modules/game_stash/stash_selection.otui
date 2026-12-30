@@ -1,0 +1,100 @@
+StashSelectionRow < UIWidget
+  height: 48
+  focusable: true
+
+  StashItem
+    id: icon
+    anchors.left: parent.left
+    anchors.verticalCenter: parent.verticalCenter
+    phantom: true
+
+  Button
+    id: removeButton
+    anchors.right: parent.right
+    anchors.verticalCenter: parent.verticalCenter
+    size: 22 20
+    text: X
+    !tooltip: tr('Remove from selection')
+
+  Label
+    id: itemName
+    anchors.left: icon.right
+    anchors.right: removeButton.left
+    anchors.top: parent.top
+    margin: 4 4 0 7
+    height: 16
+    text-auto-resize: false
+    text-align: left
+
+  SpinBox
+    id: quantity
+    anchors.left: itemName.left
+    anchors.top: itemName.bottom
+    margin-top: 2
+    size: 70 22
+    focusable: true
+    padding-right: 13
+    text-align: center
+    mouse-scroll: false
+
+  Label
+    id: available
+    anchors.left: quantity.right
+    anchors.right: itemName.right
+    anchors.verticalCenter: quantity.verticalCenter
+    margin-left: 5
+    height: 17
+    color: #ffdf75
+    text-auto-resize: false
+    text-align: left
+
+NewWindow
+  id: stashSelection
+  size: 276 348
+  padding: 26 12 12 12
+  visible: false
+  !text: tr('Selected Items')
+
+  Label
+    id: summary
+    anchors.top: parent.top
+    anchors.left: parent.left
+    text-auto-resize: true
+
+  VerticalScrollBar
+    id: scroll
+    anchors.top: summary.bottom
+    anchors.bottom: retrieveButton.top
+    anchors.right: parent.right
+    margin-top: 7
+    margin-bottom: 10
+    step: 48
+    pixels-scroll: true
+
+  UIScrollArea
+    id: entries
+    focusable: true
+    anchors.top: scroll.top
+    anchors.bottom: scroll.bottom
+    anchors.left: parent.left
+    anchors.right: scroll.left
+    margin-right: 4
+    vertical-scrollbar: scroll
+    layout:
+      type: verticalBox
+      fit-children: false
+
+  Button
+    id: cancelButton
+    anchors.bottom: parent.bottom
+    anchors.right: parent.right
+    size: 68 20
+    !text: tr('Cancel')
+
+  Button
+    id: retrieveButton
+    anchors.bottom: parent.bottom
+    anchors.right: cancelButton.left
+    margin-right: 6
+    size: 80 20
+    !text: tr('Retrieve')

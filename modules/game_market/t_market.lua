@@ -10,6 +10,7 @@ cachedMarketBalanceKnown = false
 cachedCustomMarketItems = nil
 local CUSTOM_MARKET_FILTER_DATA_VERSION = 2
 local silentMarketEnter = false
+local stashSelection
 
 local lastSelectedCategory = nil
 local lastSelectedItem = {}
@@ -141,6 +142,7 @@ function toggle()
 end
 
 function onMarketGameEnd()
+    stashSelection = nil
     cachedCustomMarketItems = nil
     hide()
 end
@@ -735,6 +737,20 @@ function configureList(customItems)
 end
 
 -- Main Window
+function openStashItem(id, tier)
+    if not g_game.isOnline() then return end
+    local item = Item.create(id)
+    if not item then return end
+    if marketWindow:isVisible() then
+        onShowRedirect(item, tier)
+        return
+    end
+    -- Resolve the selection after the catalogue arrives, including multipart responses.
+    stashSelection = {item = item, tier = tier or 0, expires = g_clock.millis() + 10000}
+    silentMarketEnter = false
+    sendMarketEnter()
+end
+
 function onMarketEnter(items, offerCount, balance, vocation, customItems)
     configureList(customItems)
     depotLockerItems = items
@@ -747,7 +763,10 @@ function onMarketEnter(items, offerCount, balance, vocation, customItems)
         modules.game_quickloot.QuickLoot.onMarketItemsUpdated()
     end
 
-    if silentMarketEnter then
+    local selection = stashSelection
+    stashSelection = nil
+    if selection and selection.expires < g_clock.millis() then selection = nil end
+    if silentMarketEnter and not selection then
         silentMarketEnter = false
         if balance and balance >= 0 then
             cachedMarketBalance = balance
@@ -819,6 +838,10 @@ function onMarketEnter(items, offerCount, balance, vocation, customItems)
     onResourcesBalanceChange(0, 0, 0)
     marketWindow.contentPanel.category.onChildFocusChange = function(self, selected)
         onSelectChildCategory(self, selected)
+    end
+    if selection then
+        silentMarketEnter = false
+        onShowRedirect(selection.item, selection.tier)
     end
 end
 
@@ -1201,7 +1224,7 @@ function onItemListValueChange(scroll, value, delta)
                 lastSelectedItem.lastWidget = widget
             end
 
-            local tier = sortButtons["tierFilter"] or 0
+            local tier = data.tier or sortButtons["tierFilter"] or 0
             local count = getDepotItemCount(data.thingType:getId(), tier)
             widget.item:setItemId(data.thingType:getId())
 
@@ -2206,7 +2229,7 @@ function onSearchItem(textField)
     isSearching = false
 end
 
-function onShowRedirect(item)
+function onShowRedirect(item, preferredTier)
     lastSelectedItem = {}
 
     if lastSelectedCategory then
@@ -2265,19 +2288,17 @@ function onShowRedirect(item)
         marketWindow.contentPanel.tierFilter:clearOptions()
     end
 
-    -- Search in all categories from 1 to 31 (includes Soul Cores)
     local itemFound = false
-    for c = 1, 31 do
-        local marketItem = marketItems[c]
+    for _, marketItem in pairs(marketItems) do
         if marketItem and not itemFound then
             for _, data in ipairs(marketItem) do
                 if item:getId() == data.thingType:getId() then
-                    local tierCount = item:getClassification()
+                    local tierCount = getMarketItemClassification(data)
                     if tierCount == 4 then
                         tierCount = 10
                     end
 
-                    for i = 0, tierCount do
+                    for i = 0, math.max(tierCount, preferredTier or 0) do
                         local tableCopy = table.copy(data)
                         tableCopy.tier = i
                         table.insert(cache.SCROLL_MARKET_ITEMS.listData, tableCopy)
@@ -2295,7 +2316,7 @@ function onShowRedirect(item)
             break
         end
 
-        local count = getDepotItemCount(itemInfo.thingType:getId(), tier)
+        local count = getDepotItemCount(itemInfo.thingType:getId(), itemInfo.tier or 0)
 
         local widget = g_ui.createWidget('MarketItemList', itemList)
 
@@ -2347,7 +2368,18 @@ function onShowRedirect(item)
         y = 0
     })
 
-    itemList:focusChild(itemList:getFirstChild())
+    local pool = cache.SCROLL_MARKET_ITEMS.listPool
+    local target = (preferredTier or 0) + 1
+    if target > #pool and #pool > 0 then
+        sellScrollbar:setValue(target - #pool + 1)
+        target = #pool
+    end
+    local selected = pool[target] or itemList:getFirstChild()
+    if selected then
+        itemList:focusChild(selected)
+    elseif preferredTier ~= nil then
+        modules.game_textmessage.displayFailureMessage(tr('This item is not available in the Market.'))
+    end
 end
 
 function onClearHandFilter()
