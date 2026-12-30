@@ -27,6 +27,7 @@ local ACTION_OPEN = 1
 local ACTION_STOW_ALL = 2
 local ACTION_WITHDRAW = 3
 local ACTION_STOW_ITEM = 4
+local STOW_ACTION = 'Stow in Stash'
 
 local CATEGORY_ARMORS = MarketCategory and MarketCategory.Armors or 1
 local CATEGORY_AMULETS = MarketCategory and MarketCategory.Amulets or 2
@@ -113,6 +114,75 @@ function stowDraggedItem(item)
 	msg:addU8(window:isVisible() and 1 or 0)
 	protocol:send(msg)
 	return true
+end
+
+local function stashAvailable()
+    if not window or not g_game.isOnline() or StashSelection.busy() or withdrawWindow:isVisible() then
+        return false
+    end
+    if window:isVisible() then return true end
+    -- Inspect the displayed slots, including when the locker has been sorted.
+    for _, container in pairs(g_game.getContainers()) do
+        local panel = container.itemsPanel
+        if panel and not panel:isDestroyed() and panel:isVisible() and not container:isClosed()
+            and container:getName():lower() == 'locker' then
+            for _, slot in ipairs(panel:getChildren()) do
+                if slot.getItemId and slot:getItemId() == SUPPLY_STASH_ITEM_ID and slot:isVisible()
+                    and panel:containsPoint(slot:getCenter()) then
+                    return true
+                end
+            end
+        end
+    end
+    return false
+end
+
+function canStow(item)
+    if not item or not item:isItem() or item:isContainer() or not item:isPickupable()
+        or item:isNotMoveable() or item:getId() > 0xffff then return false end
+    local pos = item:getPosition()
+    return pos and pos.x == 0xffff and ((pos.y >= 1 and pos.y <= 10)
+        or (pos.y >= 64 and pos.y < 80 and item:getParentContainer() ~= nil)) and stashAvailable()
+end
+
+local function inventoryItemAt(pos)
+    local root = g_ui.getRootWidget()
+    local widget = root and root:recursiveGetChildByPos(pos, false)
+    while widget and widget ~= root do
+        -- Inventory slot decorations can be above the actual item.
+        local slot = widget:getClassName() == 'UIItem' and widget or widget:getChildById('item')
+        if slot and slot:getClassName() == 'UIItem' and slot:containsPoint(pos) then
+            if slot:isVirtual() or not slot:isVisible() then return nil end
+            local item = slot:getItem()
+            if canStow(item) then return item end
+            return nil
+        end
+        widget = widget:getParent()
+    end
+end
+
+function addStowOption(menu, item)
+    if not canStow(item) then return end
+    menu:addSeparator()
+    menu:addOption(tr(STOW_ACTION), function()
+        if canStow(item) then stowDraggedItem(item) end
+    end, Keybind.formatActionShortcut('Loot', STOW_ACTION))
+end
+
+local function stowUnderCursor()
+    if not g_game.isOnline() or g_ui.isMouseGrabbed() or g_ui.getDraggingWidget() then return false end
+    if not stashAvailable() then
+        modules.game_textmessage.displayFailureMessage(tr('Open the locker to access the supply stash.'))
+        return true
+    end
+    local item = inventoryItemAt(g_window.getMousePosition())
+    if item then
+        cancelClick()
+        stowDraggedItem(item)
+    else
+        modules.game_textmessage.displayFailureMessage(tr('Point at an item in your inventory or depot box.'))
+    end
+    return true
 end
 
 local function markSupplyStashDropBlocked(widget)
@@ -435,18 +505,13 @@ local function hideWindow(keepSelection)
     end
     StashFilters.pauseCatalog()
     cancelDetails()
-    g_modalManager.hide(window)
     window:hide()
 end
 
 local function showWindow()
     window:show()
-    g_modalManager.show(window, {onClose = function()
-        cancelClick()
-        StashSelection.clear()
-        StashFilters.pauseCatalog()
-        cancelDetails()
-    end})
+    window:raise()
+    window:focus()
     searchInput:focus()
     StashFilters.resumeCatalog(window)
 end
@@ -601,7 +666,7 @@ function setup(itemData, sizeLeft)
             end
             activeIds[id] = true
             table.insert(currentItemData, {
-                itemId = id, amount = amount, tier = data.tier or 0,
+                itemId = id, amount = amount, tier = data.tier or 0, stackable = info.stackable,
                 name = info.name:lower(), displayName = info.name, category = category
             })
         end
@@ -655,12 +720,14 @@ local events = {
 
 function init()
     window = g_ui.displayUI('game_stash')
+    Keybind.new('Loot', STOW_ACTION, 'Ctrl+Shift+S', '')
+    Keybind.bind('Loot', STOW_ACTION, {{type = KEY_DOWN, callback = stowUnderCursor}}, g_ui.getRootWidget())
     withdrawWindow = g_ui.displayUI('withdraw')
     itemsContainer = window.itemsContainer
     supplyItems = itemsContainer.supplyItems
     searchInput = window.searchInput
-    StashSelection.init(window, supplyItems, cancelClick, function(entry)
-        sendSupplyRequest(ACTION_WITHDRAW, entry.itemId, entry.amount, entry.tier)
+    StashSelection.init(window, supplyItems, cancelClick, function(entry, count)
+        sendSupplyRequest(ACTION_WITHDRAW, entry.itemId, count, entry.tier)
     end)
     window.closeButton.onClick = function() hideWindow() end
     StashFilters.init(window)
@@ -688,6 +755,7 @@ function init()
 end
 
 function terminate()
+    Keybind.delete('Loot', STOW_ACTION)
     disconnect(g_game, events)
     onGameEnd()
     StashSelection.terminate()

@@ -1,6 +1,6 @@
 StashSelectionRow < UIWidget
-  height: 40
-  focusable: false
+  height: 48
+  focusable: true
 
   StashItem
     id: icon
@@ -26,19 +26,31 @@ StashSelectionRow < UIWidget
     text-auto-resize: false
     text-align: left
 
-  Label
+  SpinBox
     id: quantity
     anchors.left: itemName.left
-    anchors.right: itemName.right
     anchors.top: itemName.bottom
-    height: 16
+    margin-top: 2
+    size: 70 22
+    focusable: true
+    padding-right: 13
+    text-align: center
+    mouse-scroll: false
+
+  Label
+    id: available
+    anchors.left: quantity.right
+    anchors.right: itemName.right
+    anchors.verticalCenter: quantity.verticalCenter
+    margin-left: 5
+    height: 17
     color: #ffdf75
     text-auto-resize: false
     text-align: left
 
 NewWindow
   id: stashSelection
-  size: 262 318
+  size: 276 348
   padding: 26 12 12 12
   visible: false
   !text: tr('Selected Items')
@@ -56,11 +68,12 @@ NewWindow
     anchors.right: parent.right
     margin-top: 7
     margin-bottom: 10
-    step: 40
+    step: 48
     pixels-scroll: true
 
   UIScrollArea
     id: entries
+    focusable: true
     anchors.top: scroll.top
     anchors.bottom: scroll.bottom
     anchors.left: parent.left

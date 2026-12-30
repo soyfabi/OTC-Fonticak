@@ -1,7 +1,7 @@
 StashSelection = {}
 
 local panel, stash, grid, cancelClick, send
-local selected, order = {}, {}
+local selected, order, amounts = {}, {}, {}
 local running, pending, timer
 local nextAllowed = 0
 
@@ -22,6 +22,42 @@ local function stop()
     timer, pending, running = nil, nil, false
 end
 
+local function updateSummary()
+    local total = 0
+    for _, id in ipairs(order) do total = total + amounts[id] end
+    panel.summary:setText(running and tr('Retrieving... %d remaining', #order)
+        or tr('Selected: %d     Quantity: %d', #order, total))
+end
+
+local function bindQuantity(row, entry)
+    local input = row.quantity
+    local id = row.selectionKey
+    local maximum = math.min(entry.amount, entry.stackable and 100000 or 100)
+    amounts[id] = math.min(amounts[id] or maximum, maximum)
+    input.onValueChange = nil
+    input:setMinimum(1)
+    input:setMaximum(maximum)
+    input:setValue(amounts[id], true)
+    input:setText(tostring(amounts[id]))
+    input.firstchange = false
+    input:setValidCharacters('0123456789')
+    input:setEnabled(not running)
+    -- The arrows anchor to the padded text area. Move them into the reserved gutter.
+    local up, down = input:getChildById('up'), input:getChildById('down')
+    up:setMarginRight(1 - input:getPaddingRight())
+    down:setMarginRight(1 - input:getPaddingRight())
+    up:setEnabled(amounts[id] < maximum)
+    down:setEnabled(amounts[id] > 1)
+    input.onClick = function(self) self:selectAll() end
+    input.onValueChange = function(_, value)
+        if running or not selected[id] then return end
+        amounts[id] = value
+        updateSummary()
+    end
+    row.available:setText('/ ' .. entry.amount .. (entry.tier > 0 and '   Tier ' .. entry.tier or ''))
+    input:setTooltip(tr('Retrieve between 1 and %d', maximum))
+end
+
 local function draw()
     for _, row in ipairs(grid:getChildren()) do StashSelection.mark(row) end
     if #order == 0 then
@@ -30,11 +66,9 @@ local function draw()
         return
     end
     local rows = panel.entries:getChildren()
-    local total = 0
     panel.entries:disableUpdateTemporarily()
     for index, id in ipairs(order) do
         local entry = selected[id]
-        total = total + entry.amount
         local row = rows[index] or g_ui.createWidget('StashSelectionRow', panel.entries)
         if row.selectionKey ~= id then
             row.selectionKey = id
@@ -44,18 +78,17 @@ local function draw()
             row:setTooltip(entry.displayName)
             row.removeButton.onClick = function() StashSelection.toggle(entry) end
         end
-        row.quantity:setText('x ' .. entry.amount .. (entry.tier > 0 and '   Tier ' .. entry.tier or ''))
+        bindQuantity(row, entry)
         row.removeButton:setEnabled(not running)
     end
     for i = #rows, #order + 1, -1 do rows[i]:destroy() end
-    panel.summary:setText(running and tr('Retrieving... %d remaining', #order)
-        or tr('Selected: %d     Quantity: %d', #order, total))
+    updateSummary()
     panel.retrieveButton:setEnabled(not running)
     if not panel:isVisible() then
         local x = stash:getX() + stash:getWidth() + 6
         if x + panel:getWidth() > stash:getParent():getWidth() then
             x = stash:getX() - panel:getWidth() - 6
-            if x < 0 then x = stash:getX() + stash:getWidth() - panel:getWidth() - 18 end
+            if x < 0 then x = stash:getParent():getWidth() - panel:getWidth() end
         end
         panel:setPosition({x = x, y = stash:getY() + 60})
         panel:bindRectToParent()
@@ -69,7 +102,7 @@ function StashSelection.toggle(entry)
     cancelClick()
     local id = key(entry)
     if selected[id] then
-        selected[id] = nil
+        selected[id], amounts[id] = nil, nil
         for i, value in ipairs(order) do
             if id == value then table.remove(order, i) break end
         end
@@ -83,7 +116,7 @@ end
 function StashSelection.clear()
     cancelClick()
     stop()
-    selected, order = {}, {}
+    selected, order, amounts = {}, {}, {}
     draw()
 end
 
@@ -116,26 +149,33 @@ local function dispatch()
         timer = scheduleEvent(dispatch, delay)
         return
     end
-    pending = selected[order[1]]
+    local id = order[1]
+    local entry = selected[id]
+    local count = amounts[id]
+    pending = {id = id, remaining = entry.amount - count}
     nextAllowed = g_clock.millis() + 600
     timer = scheduleEvent(function()
         timer = nil
         fail(tr('No stash response. Reopen the stash to check the remaining items.'))
     end, 6000)
-    send(pending)
+    send(entry, count)
 end
 
 function StashSelection.sync(entries)
     if #order == 0 then return end
     local available = {}
     for _, entry in ipairs(entries) do available[key(entry)] = entry end
-    local rejected = pending and available[key(pending)] ~= nil
+    local confirmed = pending and (available[pending.id] and available[pending.id].amount or 0) == pending.remaining
     local changed = false
     for i = #order, 1, -1 do
         local id = order[i]
         local entry = available[id]
-        if not entry then
-            selected[id] = nil
+        if confirmed and id == pending.id then
+            selected[id], amounts[id] = nil, nil
+            table.remove(order, i)
+        elseif not entry then
+            changed = true
+            selected[id], amounts[id] = nil, nil
             table.remove(order, i)
         else
             if selected[id].amount ~= entry.amount then changed = true end
@@ -144,7 +184,7 @@ function StashSelection.sync(entries)
     end
     if #order == 0 then
         stop()
-    elseif rejected or (running and changed) then
+    elseif (pending and not confirmed) or (running and changed) then
         stop()
     elseif pending then
         removeEvent(timer)
@@ -169,6 +209,7 @@ end
 function StashSelection.init(window, items, cancelPendingClick, sendEntry)
     stash, grid, cancelClick, send = window, items, cancelPendingClick, sendEntry
     panel = g_ui.displayUI('stash_selection')
+    panel.onEscape = StashSelection.clear
     panel.cancelButton.onClick = StashSelection.clear
     panel.retrieveButton.onClick = function()
         if running or #order == 0 then return end

@@ -1692,6 +1692,11 @@ function createThingMenu(menuPosition, lookThing, useThing, creatureThing)
         menu:addOption("ID: " .. useThingId, function() g_window.setClipboardText(useThingId) end)
     end
 
+    local stash = modules.game_stash
+    if stash and stash.addStowOption then
+        stash.addStowOption(menu, lookThing)
+    end
+
     if g_game.isQuickLootEnabled() and modules.game_quickloot and lookThing and not lookThing:isCreature() and lookThing:isPickupable() then
         local quickLoot = modules.game_quickloot.QuickLoot
         menu.addSeparator(menu)
@@ -1809,6 +1814,12 @@ function processMouseAction(menuPosition, mouseButton, autoWalkPos, lookThing, u
     if bothButtonsLook then
         markLookCombo()
         g_game.look(lookThing)
+        return true
+    end
+
+    if mouseButton == MouseRightButton and keyboardModifiers == KeyboardNoModifier
+        and modules.game_stash and modules.game_stash.canStow and modules.game_stash.canStow(lookThing) then
+        createThingMenu(menuPosition, lookThing, useThing, creatureThing)
         return true
     end
 
