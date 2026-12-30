@@ -159,7 +159,7 @@ local function inventoryItemAt(pos)
         if slot and slot:getClassName() == 'UIItem' and slot:containsPoint(pos) then
             if slot:isVirtual() or not slot:isVisible() then return nil end
             local item = slot:getItem()
-            if canStow(item) and not item:isContainer() then return item end
+            if canStow(item) then return item end
             return nil
         end
         widget = widget:getParent()
@@ -169,13 +169,8 @@ end
 function addStowOption(menu, item)
     if not canStow(item) then return end
     menu:addSeparator()
-    if item:isContainer() then
-        menu:addOption(tr('Stow All'), function()
-            if canStow(item) then stowDraggedItem(item) end
-        end)
-        return
-    end
-    menu:addOption(tr(STOW_ACTION), function()
+    local label = item:isContainer() and tr('Stow All') or tr(STOW_ACTION)
+    menu:addOption(label, function()
         if canStow(item) then stowDraggedItem(item) end
     end, Keybind.formatActionShortcut('Loot', STOW_ACTION))
 end
