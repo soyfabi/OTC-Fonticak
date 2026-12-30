@@ -1,103 +1,117 @@
-SupplyStashWindow < MainWindow
+SupplyStashWindow < NewMainWindow
   id: supplyStashWindow
-  !text: tr('Supply Stash')
-  size: 604 435
+  !text: tr('Stash')
+  size: 788 546
+  padding: 29 16 16 16
   visible: false
   @onEscape: toggle()
+
+  TextEdit
+    id: searchInput
+    anchors.top: parent.top
+    anchors.left: parent.left
+    size: 162 20
+    font: Verdana Bold-11px
+    padding: 2 20 2 4
+    placeholder: Type to search
+    placeholder-color: #6E706F
+
+  UIWidget
+    id: clearSearch
+    size: 18 18
+    anchors.right: searchInput.right
+    anchors.verticalCenter: searchInput.verticalCenter
+    margin-right: 1
+    image-source: /images/ui/button-erase-18x18-up
+    $pressed:
+      image-source: /images/ui/button-erase-18x18-down
 
   ComboBox
     id: categoryFilter
     size: 190 20
     anchors.top: parent.top
-    anchors.left: parent.left
+    anchors.left: searchInput.right
+    margin-left: 5
     text-align: center
 
   ComboBox
     id: traderFilter
-    size: 180 20
-    anchors.verticalCenter: prev.verticalCenter
+    size: 190 20
+    anchors.top: parent.top
     anchors.left: prev.right
-    margin-left: 7
+    margin-left: 5
     text-align: center
-    @onOptionChange: placeholder()
-    @onSetup: |
-      self:addOption("No trader selected")
+    menu-scroll: true
+    menu-height: 400
+    menu-scroll-step: 17
 
-  Label
-    text: Search:
-    anchors.verticalCenter: prev.verticalCenter
-    anchors.left: prev.right
-    margin-left: 7
+  ComboBox
+    id: sortFilter
+    size: 190 20
+    anchors.top: parent.top
+    anchors.right: parent.right
+    text-align: center
 
-  TextEdit
-    id: searchInput
-    anchors.verticalCenter: prev.verticalCenter
-    anchors.left: prev.right
-    margin-left: 10
-    size: 138 20
-    @onTextChange: refreshItemList()
-
-  Label
-    id: freeSlots
-    anchors.bottom: parent.bottom
-    anchors.left: parent.left
-
-  UIWidget
+  SmallReversedQtPanel
     id: itemsContainer
-    size: 572 318
     anchors.top: categoryFilter.bottom
     anchors.left: parent.left
+    anchors.right: parent.right
+    anchors.bottom: horizontalSeparator.top
     margin-top: 10
-    image-source: /images/ui/panel_flat
-    image-border: 1
+    margin-bottom: 10
 
     UIScrollArea
       id: supplyItems
-      anchors.fill: parent
-      margin: 3
+      anchors.top: parent.top
+      anchors.bottom: parent.bottom
+      anchors.left: parent.left
+      anchors.right: scrollList.left
       vertical-scrollbar: scrollList
       layout:
         type: grid
         cell-size: 34 34
+        cell-spacing: 2
         flow: true
-        auto-spacing: true
 
     VerticalScrollBar
       id: scrollList
       anchors.top: parent.top
       anchors.bottom: parent.bottom
       anchors.right: parent.right
-      step: 14
+      margin: -3 -3 -3 0
+      step: 36
       pixels-scroll: true
-
-  Button
-    id: closeButton
-    size: 64 20
-    anchors.bottom: parent.bottom
-    anchors.right: parent.right
-    !text: tr('Close')
-    @onClick: toggle()
-
-  Button
-    id: stowAllButton
-    size: 80 20
-    anchors.bottom: parent.bottom
-    anchors.right: closeButton.left
-    margin-right: 8
-    !text: tr('Stow All')
-    @onClick: stowAll()
 
   HorizontalSeparator
     id: horizontalSeparator
     anchors.bottom: closeButton.top
     anchors.left: parent.left
     anchors.right: parent.right
-    margin-bottom: 12
+    margin-bottom: 10
+
+  Button
+    id: manageContainers
+    size: 128 20
+    anchors.bottom: parent.bottom
+    anchors.left: parent.left
+    !text: tr('Manage Containers')
+
+  Button
+    id: closeButton
+    size: 43 20
+    anchors.bottom: parent.bottom
+    anchors.right: parent.right
+    !text: tr('Close')
+    @onClick: toggle()
 
 StashItem < UIItem
-  size: 32 32
+  size: 34 34
+  virtual: true
+  show-count: false
+  draggable: false
   image-source: /images/ui/item/none
-  
+
   UIWidget
     id: tier
     size: 10 9
@@ -113,6 +127,7 @@ StashItem < UIItem
 
   Label
     id: itemCountLabel
+    phantom: true
     anchors.bottom: parent.bottom
     anchors.right: parent.right
     margin-right: 2

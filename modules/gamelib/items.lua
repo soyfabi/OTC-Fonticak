@@ -1,6 +1,7 @@
 ItemsDatabase = {}
 
 ItemsDatabase.serverValues = ItemsDatabase.serverValues or {}
+ItemsDatabase.serverMarketPrices = {}
 ItemsDatabase.serverNpcSaleData = ItemsDatabase.serverNpcSaleData or {}
 ItemsDatabase.rarityWidgets = ItemsDatabase.rarityWidgets or setmetatable({}, { __mode = 'k' })
 
@@ -68,6 +69,7 @@ end
 
 function ItemsDatabase.clearServerItemValues()
     ItemsDatabase.serverValues = {}
+    ItemsDatabase.serverMarketPrices = {}
     ItemsDatabase.serverNpcSaleData = {}
 end
 
@@ -698,7 +700,7 @@ local function onItemDetailsOpcode(_, msg)
 
     local defaultValue = msg:getU32()
     msg:getU32() -- default buy price
-    msg:getU32() -- average market price
+    ItemsDatabase.serverMarketPrices[itemId] = msg:getU32()
 
     local descriptionsSize = msg:getU8()
     for _ = 1, descriptionsSize do
@@ -731,9 +733,7 @@ local function onItemDetailsOpcode(_, msg)
         ItemsDatabase.registerServerNpcSaleData(itemId, npcSaleData)
     end
 
-    if g_game.onItemDetails then
-        g_game.onItemDetails(itemId, defaultValue, npcSaleData)
-    end
+    signalcall(g_game.onItemDetails, itemId, defaultValue, npcSaleData)
     return true
 end
 

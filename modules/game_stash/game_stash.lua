@@ -1,20 +1,20 @@
-local function debugLog(msg)
-end
-
 local window
-withdrawWindow = nil
+local withdrawWindow, itemsContainer, supplyItems
+local detailsEvent, refreshEvent
+local changedPrices = {}
+local activeIds = {}
 local protocolRegistered = false
 local currentItemData = {}
 local currentSizeLeft = 0
-local itemNameCache = {}
 local itemInfoCache = {}
 local getItemInfo -- Forward declaration for protocol callback
 local searchInput
-local categoryFilter
-local currentCategoryFilter = "all"
 local OPCODE_SUPPLY_STASH_REQUEST = 0x28
 local OPCODE_SUPPLY_STASH_SEND = 0x29
-local SUPPLY_STASH_DETAILS_MARKER = 0x5353
+local ITEM_DETAILS_INTERVAL = 350 -- Server cooldown for 0xC7 is 300 ms.
+local nextDetailsAt = 0
+local SUPPLY_STASH_DETAILS_MARKER = 0x5354
+local LEGACY_STASH_DETAILS_MARKER = 0x5353
 local SUPPLY_STASH_ITEM_ID = 28750
 local ACTION_OPEN = 1
 local ACTION_STOW_ALL = 2
@@ -26,66 +26,22 @@ local CATEGORY_BOOTS = MarketCategory and MarketCategory.Boots or 3
 local CATEGORY_FOOD = MarketCategory and MarketCategory.Food or 6
 local CATEGORY_HELMETS = MarketCategory and MarketCategory.HelmetsHats or 7
 local CATEGORY_LEGS = MarketCategory and MarketCategory.Legs or 8
-local CATEGORY_OTHERS = MarketCategory and MarketCategory.Others or 9
 local CATEGORY_POTIONS = MarketCategory and MarketCategory.Potions or 10
 local CATEGORY_RUNES = MarketCategory and MarketCategory.Runes or 12
 local CATEGORY_SHIELDS = MarketCategory and MarketCategory.Shields or 13
-local CATEGORY_TOOLS = MarketCategory and MarketCategory.Tools or 14
-local CATEGORY_VALUABLES = MarketCategory and MarketCategory.Valuables or 15
 local CATEGORY_AMMUNITION = MarketCategory and MarketCategory.Ammunition or 16
 local CATEGORY_AXES = MarketCategory and MarketCategory.Axes or 17
 local CATEGORY_CLUBS = MarketCategory and MarketCategory.Clubs or 18
 local CATEGORY_DISTANCE = MarketCategory and MarketCategory.DistanceWeapons or 19
 local CATEGORY_SWORDS = MarketCategory and MarketCategory.Swords or 20
 local CATEGORY_WANDS = MarketCategory and MarketCategory.WandsRods or 21
-local CATEGORY_CREATURE_PRODUCTS = MarketCategory and MarketCategory.CreatureProducs or 24
-local CATEGORY_FISTS = MarketCategory and MarketCategory.Unknown1 or 25
-
-local weaponCategories = {
-	[CATEGORY_AMMUNITION] = true,
-	[CATEGORY_AXES] = true,
-	[CATEGORY_CLUBS] = true,
-	[CATEGORY_DISTANCE] = true,
-	[CATEGORY_SWORDS] = true,
-	[CATEGORY_WANDS] = true,
-	[CATEGORY_FISTS] = true
-}
-
-local categoryOptions = {
-	{text = "Show all", data = "all"},
-	{text = "Show stackable", data = "stackable"},
-	{text = "Show weapons", data = "weapons"},
-	{text = "Show ammunition", data = CATEGORY_AMMUNITION},
-	{text = "Show axes", data = CATEGORY_AXES},
-	{text = "Show clubs", data = CATEGORY_CLUBS},
-	{text = "Show distance weapons", data = CATEGORY_DISTANCE},
-	{text = "Show swords", data = CATEGORY_SWORDS},
-	{text = "Show wands and rods", data = CATEGORY_WANDS},
-	{text = "Show fist weapons", data = CATEGORY_FISTS},
-	{text = "Show food", data = CATEGORY_FOOD},
-	{text = "Show potions", data = CATEGORY_POTIONS},
-	{text = "Show runes", data = CATEGORY_RUNES},
-	{text = "Show armors", data = CATEGORY_ARMORS},
-	{text = "Show amulets", data = CATEGORY_AMULETS},
-	{text = "Show boots", data = CATEGORY_BOOTS},
-	{text = "Show helmets and hats", data = CATEGORY_HELMETS},
-	{text = "Show legs", data = CATEGORY_LEGS},
-	{text = "Show shields", data = CATEGORY_SHIELDS},
-	{text = "Show tools", data = CATEGORY_TOOLS},
-	{text = "Show valuables", data = CATEGORY_VALUABLES},
-	{text = "Show creature products", data = CATEGORY_CREATURE_PRODUCTS},
-	{text = "Show others", data = CATEGORY_OTHERS}
-}
-
+local CATEGORY_FISTS = 107
 
 local function sendSupplyRequest(action, itemId, count, tier)
 	local protocolGame = g_game.getProtocolGame()
 	if not protocolGame then
-		debugLog("sendSupplyRequest aborted: protocolGame is nil (action=" .. tostring(action) .. ")")
 		return
 	end
-
-	debugLog("sendSupplyRequest action=" .. tostring(action) .. ", itemId=" .. tostring(itemId) .. ", count=" .. tostring(count) .. ", tier=" .. tostring(tier))
 
 	local msg = OutputMessage.create()
 	msg:addU8(OPCODE_SUPPLY_STASH_REQUEST)
@@ -100,7 +56,6 @@ local function sendSupplyRequest(action, itemId, count, tier)
 		msg:addU8(tier or 0)
 	end
 	protocolGame:send(msg)
-	debugLog("packet sent with opcode=" .. tostring(OPCODE_SUPPLY_STASH_REQUEST))
 end
 
 local function getDraggedItem(widget)
@@ -125,7 +80,7 @@ local isMouseOverSupplyStash
 
 local function showStashDropBlockedMessage()
 	if modules.game_textmessage and modules.game_textmessage.displayFailureMessage then
-		modules.game_textmessage.displayFailureMessage("Put items inside Depot Locker boxes 1 to 15, then use Stow All.")
+		modules.game_textmessage.displayFailureMessage("Put items in Depot Locker boxes 1 to 15, then right-click an empty space in the Stash and select Stow All.")
 	end
 	return true
 end
@@ -207,7 +162,6 @@ function handleItemDragLeave(draggedWidget, droppedWidget, mousePos)
 
 	local item = getDraggedItem(draggedWidget)
 	if not item then
-		debugLog("dragLeave over stash ignored: dragged widget has no item")
 		return false
 	end
 
@@ -215,42 +169,7 @@ function handleItemDragLeave(draggedWidget, droppedWidget, mousePos)
 end
 
 local function requestOpen()
-	debugLog("requestOpen called")
 	sendSupplyRequest(ACTION_OPEN)
-end
-
-local function setupCategoryFilter()
-	if not categoryFilter then
-		return
-	end
-
-	categoryFilter.onOptionChange = nil
-	categoryFilter:clearOptions()
-	for _, option in ipairs(categoryOptions) do
-		categoryFilter:addOption(option.text, option.data)
-	end
-	categoryFilter:setCurrentOption("Show all", true)
-	categoryFilter.onOptionChange = function(widget, option, data)
-		currentCategoryFilter = data or "all"
-		debugLog("category changed: " .. tostring(option) .. " data=" .. tostring(currentCategoryFilter))
-		refreshItemList()
-	end
-end
-
-local function showWindow()
-	debugLog("showWindow")
-	window:show()
-	window:raise()
-	window:focus()
-	modules.game_interface.getRootPanel():focus()
-	window:lock()
-end
-
-local function hideWindow()
-	debugLog("hideWindow")
-	window:hide()
-	window:unlock()
-	modules.game_interface.getRootPanel():focus()
 end
 
 local function registerProtocol()
@@ -260,7 +179,7 @@ local function registerProtocol()
 	ProtocolGame.unregisterOpcode(OPCODE_SUPPLY_STASH_SEND)
 	ProtocolGame.registerOpcode(OPCODE_SUPPLY_STASH_SEND,
         function(protocol, msg)
-			pcall(function()
+			local ok, err = pcall(function()
 				local itemData = {}
 				local count = msg:getU16()
 				for i = 1, count do
@@ -273,36 +192,40 @@ local function registerProtocol()
 				end
 
 				local sizeLeft = msg:getU16()
-				
-				-- Try to parse details if present
+
+				-- Details belong to 0x29. Only the 0x5354 format includes a U32 price per row.
 				if msg:getUnreadSize() >= 2 then
-					local peek = msg:peekU16()
-					if peek == SUPPLY_STASH_DETAILS_MARKER or peek == 0x0053 or peek == 0x5300 then
-						msg:getU16() -- consume marker
-						local detailCount = msg:getU16()
-						for i = 1, detailCount do
-							if msg:getUnreadSize() < 5 then break end
-							local id = msg:getU16()
-							local name = msg:getString()
-							local cat = msg:getU16()
-							local stack = msg:getU8()
-							getItemInfo(id, {name = name, category = cat, stackable = stack == 1})
+					local marker = msg:peekU16()
+					local hasPrice = marker == SUPPLY_STASH_DETAILS_MARKER
+					local detailCount = 0
+					if hasPrice or marker == LEGACY_STASH_DETAILS_MARKER or marker == 0x0053 or marker == 0x5300 then
+						msg:getU16()
+						detailCount = msg:getU16()
+					elseif marker == count and count > 0 then
+						detailCount = msg:getU16()
+					end
+					for i = 1, detailCount do
+						local id = msg:getU16()
+						local name = msg:getString()
+						local cat = msg:getU16()
+						local stack = msg:getU8()
+						local price = hasPrice and msg:getU32() or 0
+						if price > 0 and ItemsDatabase.getItemValue(id) ~= price then
+							ItemsDatabase.registerServerItemValue(id, price)
 						end
-					elseif peek == count and count > 0 then
-						local detailCount = msg:getU16() -- consume detailCount
-						for i = 1, detailCount do
-							if msg:getUnreadSize() < 5 then break end
-							local id = msg:getU16()
-							local name = msg:getString()
-							local cat = msg:getU16()
-							local stack = msg:getU8()
-							getItemInfo(id, {name = name, category = cat, stackable = stack == 1})
+						-- The custom stash uses 25 for fists and can classify priced potions as valuables.
+						if cat == 25 then
+							cat = CATEGORY_FISTS
+						elseif cat == MarketCategory.Valuables and name:lower():find("potion", 1, true) then
+							cat = CATEGORY_POTIONS
 						end
+						getItemInfo(id, {name = name, category = cat, stackable = stack == 1})
 					end
 				end
 
 				setup(itemData, sizeLeft)
 			end)
+			if not ok then g_logger.error("Stash: " .. tostring(err)) end
 			return true
         end
     )
@@ -314,118 +237,8 @@ local function unregisterProtocol()
 		return
 	end
 
-	debugLog("unregisterProtocol: unregistering opcode " .. tostring(OPCODE_SUPPLY_STASH_SEND))
 	ProtocolGame.unregisterOpcode(OPCODE_SUPPLY_STASH_SEND)
 	protocolRegistered = false
-end
-
-function init()	
-	debugLog("init start")
-	
-	-- Main stash window
-	window 	   = g_ui.displayUI('game_stash')
-	if not window then
-		g_logger.error("game_stash: could not load game_stash.otui")
-		return
-	end
-	debugLog("UI loaded: game_stash")
-	freeSlots = window:recursiveGetChildById('freeSlots')
-	
-	-- Selecter for charms
-	itemsContainer = window:recursiveGetChildById('itemsContainer')
-	supplyItems = itemsContainer:recursiveGetChildById('supplyItems')
-	searchInput = window:recursiveGetChildById('searchInput')
-	categoryFilter = window:recursiveGetChildById('categoryFilter') or window:recursiveGetChildById('itemTypes')
-	setupCategoryFilter()
-	if searchInput then
-		searchInput.onTextChange = function()
-			refreshItemList()
-		end
-	end
-	window.onDrop = onSupplyDrop
-	itemsContainer.onDrop = onSupplyDrop
-	supplyItems.onDrop = onSupplyDrop
-	markSupplyStashDropBlocked(window)
-	markSupplyStashDropBlocked(itemsContainer)
-	markSupplyStashDropBlocked(supplyItems)
-	debugLog("UI refs resolved: freeSlots=" .. tostring(freeSlots ~= nil) .. ", itemsContainer=" .. tostring(itemsContainer ~= nil) .. ", supplyItems=" .. tostring(supplyItems ~= nil))
-	
-	connect(
-        g_game,
-        {
-            onEnterGame = registerProtocol,
-            onPendingGame = registerProtocol,
-            onGameStart = registerProtocol,
-            onGameEnd = unregisterProtocol
-        }
-    )
-	
-	createwithdrawWindow()
-	debugLog("withdraw window created")
-	
-    if g_game.isOnline() then
-		debugLog("game is online during init; registering protocol now")
-        registerProtocol()
-	else
-		debugLog("game offline during init; waiting on onEnterGame/onPendingGame/onGameStart")
-    end
-end
-
-function terminate()
-	debugLog("terminate")
-	disconnect(
-        g_game,
-        {
-            onEnterGame = registerProtocol,
-            onPendingGame = registerProtocol,
-            onGameStart = registerProtocol,
-            onGameEnd = unregisterProtocol
-        }
-    )
-
-    unregisterProtocol()
-	window:destroy()
-	withdrawWindow:destroy()
-end
-
-function toggle()
-	debugLog("toggle called; window visible=" .. tostring(window and window:isVisible() or false))
-	if window:isVisible() then
-		hideWindow()
-	else
-		requestOpen()
-	end
-end
-
-function createwithdrawWindow()
-	if withdrawWindow then return end
-	withdrawWindow = g_ui.displayUI('withdraw')
-	if withdrawWindow then
-		withdrawWindow:hide()
-		debugLog("withdraw window UI loaded")
-	else
-		g_logger.error("game_stash: could not load withdraw.otui")
-	end
-end
-
-function withdrawHide()
-	withdrawWindow:hide()
-end	
-
-function placeholder()
-	refreshItemList()
-end
-
-function stowAll()
-	debugLog("stowAll clicked")
-	sendSupplyRequest(ACTION_STOW_ALL)
-end
-
-function emptyItemList()
-	while supplyItems:getChildCount() > 0 do
-		local child = supplyItems:getLastChild()
-		child:destroy()
-	end
 end
 
 local function inferCategoryFromName(name)
@@ -515,7 +328,7 @@ getItemInfo = function(itemId, rowData)
 				info.category = inferCategoryFromName(info.name)
 			end
 			itemInfoCache[itemId] = info
-			itemNameCache[itemId] = info.name
+
 			return info
 		end
 	end
@@ -567,140 +380,210 @@ getItemInfo = function(itemId, rowData)
 		info.category = inferCategoryFromName(info.name)
 	end
 	itemInfoCache[itemId] = info
-	itemNameCache[itemId] = info.name
+
 	return info
 end
 
-local function getItemDisplayName(itemId, rowData)
-	return getItemInfo(itemId, rowData).name
+
+local function cancelDetails()
+    if detailsEvent then removeEvent(detailsEvent) end
+    if refreshEvent then removeEvent(refreshEvent) end
+    detailsEvent, refreshEvent = nil, nil
+    changedPrices = {}
 end
 
-local function itemMatchesCategory(itemId, rowData)
-	if currentCategoryFilter == "all" then
-		return true
-	end
-
-	local info = getItemInfo(itemId, rowData)
-	if currentCategoryFilter == "stackable" then
-		return info.stackable
-	end
-	if currentCategoryFilter == "weapons" then
-		return weaponCategories[info.category] == true
-	end
-	if type(currentCategoryFilter) == "number" then
-		return info.category == currentCategoryFilter
-	end
-	return true
+local function hideWindow()
+    cancelDetails()
+    window:unlock()
+    window:hide()
+    modules.game_interface.getRootPanel():focus()
 end
 
-local function itemMatchesSearch(itemId, name)
-	if not searchInput then
-		return true
-	end
-
-	local text = searchInput:getText()
-	if not text or text == "" then
-		return true
-	end
-
-	text = text:lower()
-	return name:lower():find(text, 1, true) ~= nil or tostring(itemId):find(text, 1, true) ~= nil
+local function showWindow()
+    window:show()
+    window:raise()
+    window:lock()
+    searchInput:focus()
 end
 
-local function openWithdrawWindow(itemId, amount, tier)
-	hideWindow()
-	withdrawWindow:show()
-	withdrawWindow:raise()
-	withdrawWindow:focus()
-	withdrawWindow:unlock()
-	modules.game_interface.getRootPanel():focus()
-
-	withdrawWindow.item:setItemId(itemId)
-	withdrawWindow.item:setItemCount(amount)
-	if tier and tier > 0 then
-		ItemsDatabase.setTier(withdrawWindow.item, tier)
-	else
-		ItemsDatabase.setTier(withdrawWindow.item, 0)
-	end
-	withdrawWindow.amountTextEdit:setText(1)
-	withdrawWindow.amountScrollBar:setMinimum(1)
-	withdrawWindow.amountScrollBar:setMaximum(amount)
-	withdrawWindow.amountScrollBar:setValue(1)
-	withdrawWindow.amountScrollBar.onValueChange = function(widget, value)
-		if tonumber(withdrawWindow.amountTextEdit:getText()) ~= value then
-			withdrawWindow.amountTextEdit:setText(value)
-		end
-	end
-	
-	withdrawWindow.amountTextEdit.onTextChange = function(widget, text)
-		local val = tonumber(text)
-		if val then
-			if val > amount then val = amount end
-			if val < 1 then val = 1 end
-			if withdrawWindow.amountScrollBar:getValue() ~= val then
-				withdrawWindow.amountScrollBar:setValue(val)
-			end
-		end
-	end
-
-	withdrawWindow.buttonCancel.onClick = function(self)
-		withdrawHide()
-		requestOpen()
-	end
-
-	withdrawWindow.buttonOk.onClick = function(self)
-		local count = tonumber(withdrawWindow.amountTextEdit:getText()) or 0
-		sendSupplyRequest(ACTION_WITHDRAW, itemId, count, tier)
-		withdrawHide()
-		modules.game_interface.getRootPanel():focus()
-	end
+local function onDetails(id)
+    if not activeIds[id] or not window:isVisible() then return end
+    changedPrices[id] = true
+    if refreshEvent then return end
+    refreshEvent = scheduleEvent(function()
+        refreshEvent = nil
+        if not window:isVisible() then return end
+        if StashFilters.updatePrices(window, currentItemData, changedPrices) then
+            refreshItemList(true)
+        end
+        changedPrices = {}
+    end, 250)
 end
 
-function refreshItemList()
-	if not supplyItems then
-		return
-	end
+-- Pace custom 8.60 requests. Native clients use their local item data.
+local function requestDetails()
+    cancelDetails()
+    local queue = {}
+    for id in pairs(activeIds) do
+        if ItemsDatabase.serverMarketPrices[id] == nil then
+            table.insert(queue, id)
+        end
+    end
+    local index = 1
+    local function nextDetail()
+        detailsEvent = nil
+        local id = queue[index]
+        if not id or not window:isVisible() then return end
+        local delay = nextDetailsAt - g_clock.millis()
+        if delay > 0 then
+            detailsEvent = scheduleEvent(nextDetail, delay)
+            return
+        end
+        index = index + 1
+        if ItemsDatabase.requestServerItemDetails(id) then
+            nextDetailsAt = g_clock.millis() + ITEM_DETAILS_INTERVAL
+            if queue[index] then
+                detailsEvent = scheduleEvent(nextDetail, ITEM_DETAILS_INTERVAL)
+            end
+        end
+    end
+    nextDetail()
+end
 
-	emptyItemList()
-	for i = 1, #currentItemData do
-		local rowData = currentItemData[i]
-		local itemId = rowData.itemId or rowData[1]
-		local amount = rowData.amount or rowData[2]
-		local name = getItemDisplayName(itemId, rowData)
-		if itemMatchesCategory(itemId, rowData) and itemMatchesSearch(itemId, name) then
-			local row = g_ui.createWidget('StashItem', supplyItems)
-			row.index = i
-			row:setId("stashItem" .. i)
-			row.categoryId = i
-			row:setItemId(itemId)
-			if rowData.tier and rowData.tier > 0 then
-				ItemsDatabase.setTier(row, rowData.tier)
-			end
-			row:setDraggable(false)
-			row:setTooltip(name)
-			markSupplyStashDropBlocked(row)
+local function retrieve(entry)
+    hideWindow()
+    StashRetrieve.open(withdrawWindow, entry, function()
+        showWindow()
+        StashFilters.populate(window, currentItemData)
+        refreshItemList(true)
+        requestDetails()
+    end, function(count)
+        sendSupplyRequest(ACTION_WITHDRAW, entry.itemId, count, entry.tier)
+    end)
+end
 
-			local countText = row:recursiveGetChildById('itemCountLabel')
-			countText:setText(tostring(amount))
-			markSupplyStashDropBlocked(countText)
-
-			row.onClick = function(self)
-				openWithdrawWindow(itemId, amount, rowData.tier or 0)
-			end
-			row.onDrop = onSupplyDrop
-		end
-	end
-
-	if freeSlots then
-		freeSlots:setText("Free slots: " .. currentSizeLeft)
-	end
+function refreshItemList(keepScroll)
+    local scroll = itemsContainer.scrollList
+    local offset = keepScroll == true and scroll:getValue() or 0
+    local entries = StashFilters.list(window, currentItemData)
+    local rows = supplyItems:getChildren()
+    for i, entry in ipairs(entries) do
+        local row = rows[i] or g_ui.createWidget('StashItem', supplyItems)
+        row:setItemId(entry.itemId)
+        row:setItemCount(math.min(entry.amount, 100))
+        ItemsDatabase.setTier(row, entry.tier)
+        row.itemCountLabel:setText(tostring(entry.amount))
+        row:setTooltip(entry.displayName)
+        row.onDrop = onSupplyDrop
+        row.onMouseRelease = function(self, pos, button)
+            if not self:containsPoint(pos) then return false end
+            if button == MouseRightButton then
+                StashMenu.open(pos, entry, function() retrieve(entry) end, hideWindow)
+            elseif button == MouseLeftButton then
+                retrieve(entry)
+            else
+                return false
+            end
+            return true
+        end
+    end
+    for i = #rows, #entries + 1, -1 do rows[i]:destroy() end
+    scroll:setValue(offset)
 end
 
 function setup(itemData, sizeLeft)
-	itemData = itemData or {}
-	debugLog("setup start: items=" .. tostring(#itemData) .. ", sizeLeft=" .. tostring(sizeLeft))
-	showWindow()
-	currentItemData = itemData
-	currentSizeLeft = sizeLeft or 0
-	refreshItemList()
+    if withdrawWindow:isVisible() then
+        withdrawWindow:unlock()
+        withdrawWindow:hide()
+    end
+    activeIds, currentItemData = {}, {}
+    currentSizeLeft = sizeLeft or 0
+    for _, data in ipairs(itemData or {}) do
+        local id, amount = data.itemId or data[1], data.amount or data[2]
+        if id and id > 0 and amount and amount > 0 then
+            local info = getItemInfo(id, data)
+            local category = info.category or 0
+            if category ~= CATEGORY_FISTS and (category == 0 or not getMarketCategoryName(category)) then
+                category = MarketCategory.Others
+            end
+            activeIds[id] = true
+            table.insert(currentItemData, {
+                itemId = id, amount = amount, tier = data.tier or 0,
+                name = info.name:lower(), displayName = info.name, category = category
+            })
+        end
+    end
+    StashFilters.populate(window, currentItemData)
+    if not window:isVisible() then showWindow() end
+    refreshItemList(true)
+    requestDetails()
+end
+
+function toggle()
+    if window:isVisible() then
+        hideWindow()
+    elseif not withdrawWindow:isVisible() then
+        requestOpen()
+    end
+end
+
+function stowAll()
+    sendSupplyRequest(ACTION_STOW_ALL)
+end
+
+local function onGameEnd()
+    cancelDetails()
+    unregisterProtocol()
+    if withdrawWindow:isVisible() then withdrawWindow:unlock() end
+    withdrawWindow:hide()
+    if window:isVisible() then hideWindow() end
+    currentItemData, activeIds, itemInfoCache = {}, {}, {}
+    StashFilters.reset()
+    searchInput:setText('')
+    window.categoryFilter:clearOptions()
+    window.traderFilter:clearOptions()
+    window.sortFilter:setCurrentOptionByData(1, true)
+    supplyItems:destroyChildren()
+end
+
+local events = {
+    onEnterGame = registerProtocol, onPendingGame = registerProtocol,
+    onGameStart = registerProtocol, onGameEnd = onGameEnd, onItemDetails = onDetails
+}
+
+function init()
+    window = g_ui.displayUI('game_stash')
+    withdrawWindow = g_ui.displayUI('withdraw')
+    itemsContainer = window.itemsContainer
+    supplyItems = itemsContainer.supplyItems
+    searchInput = window.searchInput
+    StashFilters.init(window)
+    for _, widget in ipairs({window, itemsContainer, supplyItems}) do
+        widget.onDrop = onSupplyDrop
+        markSupplyStashDropBlocked(widget)
+    end
+    supplyItems.onMouseRelease = function(_, pos, button)
+        if button ~= MouseRightButton then return false end
+        local menu = g_ui.createWidget('PopupMenu')
+        menu:addOption(tr('Stow All'), stowAll)
+        menu:addOption(tr('Free slots: %d', currentSizeLeft), function() end, nil, true)
+        menu:display(pos)
+        return true
+    end
+    window.manageContainers.onClick = function()
+        local loot = modules.game_quickloot and modules.game_quickloot.QuickLoot
+        if loot and loot.openManageContainers then
+            hideWindow()
+            loot.openManageContainers()
+        end
+    end
+    connect(g_game, events)
+    if g_game.isOnline() then registerProtocol() end
+end
+
+function terminate()
+    disconnect(g_game, events)
+    onGameEnd()
+    window:destroy()
+    withdrawWindow:destroy()
 end
