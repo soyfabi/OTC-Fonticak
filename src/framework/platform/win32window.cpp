@@ -23,6 +23,7 @@
 #ifdef WIN32
 
 #include "win32window.h"
+#include <client/voicebridge.h>
 #include "cliprecorder.h"
 #include <framework/core/configmanager.h>
 #include <framework/core/eventdispatcher.h>
@@ -677,13 +678,19 @@ LRESULT WIN32Window::windowProc(const HWND hWnd, const uint32_t uMsg, const WPAR
     switch (uMsg) {
         case WM_ACTIVATE:
         {
-            m_focused = !(wParam == WA_INACTIVE);
+            m_focused = LOWORD(wParam) != WA_INACTIVE;
+#if defined(_WIN64) && defined(FONTICAK_VOICE)
+            if (!m_focused) g_voice.talk(false);
+#endif
             releaseAllKeys();
             break;
         }
         case WM_SETFOCUS:
         case WM_KILLFOCUS:
         {
+#if defined(_WIN64) && defined(FONTICAK_VOICE)
+            if (uMsg == WM_KILLFOCUS) g_voice.talk(false);
+#endif
             releaseAllKeys();
             break;
         }

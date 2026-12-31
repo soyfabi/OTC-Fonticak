@@ -72,9 +72,17 @@
 #endif
 
 #include <framework/luaengine/luainterface.h>
+#include "voicebridge.h"
 
 void Client::registerLuaFunctions()
 {
+#if defined(_WIN64) && defined(FONTICAK_VOICE)
+    g_lua.registerSingletonClass("g_voice");
+    g_lua.bindSingletonFunction("g_voice", "start", &VoiceBridge::start, &g_voice);
+    g_lua.bindSingletonFunction("g_voice", "stop", &VoiceBridge::stop, &g_voice);
+    g_lua.bindSingletonFunction("g_voice", "talk", &VoiceBridge::talk, &g_voice);
+    g_lua.bindSingletonFunction("g_voice", "status", &VoiceBridge::status, &g_voice);
+#endif
     g_lua.registerSingletonClass("g_things");
     g_lua.bindSingletonFunction("g_things", "loadAppearances", &ThingTypeManager::loadAppearances, &g_things);
     g_lua.bindSingletonFunction("g_things", "loadStaticData", &ThingTypeManager::loadStaticData, &g_things);

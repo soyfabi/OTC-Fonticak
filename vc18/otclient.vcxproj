@@ -815,5 +815,15 @@
       </ClInclude>
     </ItemGroup>
   </Target>
+  <ItemDefinitionGroup Condition="'$(Platform)'=='x64'">
+    <ClCompile>
+      <PreprocessorDefinitions>FONTICAK_VOICE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemDefinitionGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <Target Name="BuildLiveKitVoice" AfterTargets="Build" Condition="'$(Platform)'=='x64' and '$(SkipVoicePlugin)'!='true'"
+          Inputs="$(ProjectDir)..\tools\voice\livekit_voice.cpp;$(ProjectDir)..\tools\voice\build.ps1"
+          Outputs="$(OutDir)voice\fonticak_voice.dll;$(OutDir)voice\livekit.dll;$(OutDir)voice\livekit_ffi.dll;$(OutDir)voice\msvcp140.dll">
+    <Exec Command="powershell.exe -NoProfile -ExecutionPolicy Bypass -File &quot;$(ProjectDir)..\tools\voice\build.ps1&quot; -OutputDirectory &quot;$(OutDir).&quot;" />
+  </Target>
 </Project>

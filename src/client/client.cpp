@@ -40,6 +40,7 @@
 #include "creatures.h"
 #endif
 #include "paperdollmanager.h"
+#include "voicebridge.h"
 
 Client g_client;
 
@@ -61,6 +62,9 @@ void Client::init(std::vector<std::string>& /*args*/)
 
 void Client::terminate()
 {
+#if defined(_WIN64) && defined(FONTICAK_VOICE)
+    g_voice.call(5);
+#endif
     m_mapWidget = nullptr;
 
 #ifdef FRAMEWORK_EDITOR

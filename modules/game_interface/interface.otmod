@@ -45,6 +45,7 @@ Module
     - game_attachedeffects
     - game_paperdolls
     - game_stash
+    - game_voice
     - game_healthcircle
     - game_monk
     - game_soundDebug

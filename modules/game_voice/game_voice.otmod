@@ -1,0 +1,7 @@
+Module
+  name: game_voice
+  description: LiveKit push-to-talk
+  sandboxed: true
+  scripts: [ voice ]
+  @onLoad: init()
+  @onUnload: terminate()
