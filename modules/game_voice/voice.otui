@@ -1,0 +1,155 @@
+NewMainWindow
+  id: voiceChat
+  !text: tr('Voice Chat')
+  size: 416 377
+  padding: 30 16 16 16
+  visible: false
+  @onEscape: toggle()
+
+  Panel
+    id: channel
+    anchors.top: parent.top
+    anchors.left: parent.left
+    anchors.right: parent.right
+    height: 42
+    background-color: #252525b0
+    border-width: 1
+    border-color: #171717
+
+    Label
+      id: title
+      !text: tr('Server room')
+      anchors.left: parent.left
+      anchors.verticalCenter: parent.verticalCenter
+      margin-left: 10
+      color: #f2dfb2
+
+    Label
+      id: status
+      anchors.right: parent.right
+      anchors.verticalCenter: parent.verticalCenter
+      margin-right: 10
+      text-auto-resize: true
+
+  Button
+    id: groupButton
+    anchors.left: parent.left
+    anchors.top: channel.bottom
+    margin-top: 12
+    width: 99
+
+  TextEdit
+    id: target
+    anchors.left: groupButton.right
+    anchors.right: invite.left
+    anchors.verticalCenter: groupButton.verticalCenter
+    margin-left: 6
+    margin-right: 6
+    height: 22
+    max-length: 32
+    placeholder: Character name
+
+  Button
+    id: invite
+    !text: tr('Invite')
+    anchors.right: kick.left
+    margin-right: 4
+    anchors.verticalCenter: groupButton.verticalCenter
+    width: 57
+
+  Button
+    id: kick
+    !text: tr('Kick')
+    anchors.right: parent.right
+    anchors.verticalCenter: groupButton.verticalCenter
+    width: 51
+
+  Label
+    id: members
+    anchors.top: groupButton.bottom
+    margin-top: 9
+    anchors.left: parent.left
+    anchors.right: parent.right
+    background-color: #262626a0
+    height: 80
+    padding: 5
+    text-align: center
+    text-wrap: true
+
+  Label
+    id: notice
+    anchors.top: members.bottom
+    margin-top: 9
+    anchors.left: parent.left
+    margin-left: 4
+    width: 245
+    height: 23
+    color: #e9cb98
+
+  Button
+    id: accept
+    !text: tr('Accept')
+    anchors.right: reject.left
+    margin-right: 4
+    anchors.verticalCenter: notice.verticalCenter
+    width: 62
+
+  Button
+    id: reject
+    !text: tr('Reject')
+    anchors.right: parent.right
+    anchors.verticalCenter: notice.verticalCenter
+    width: 62
+
+  UIWidget
+    id: indicator
+    size: 20 20
+    anchors.top: notice.bottom
+    anchors.left: parent.left
+    margin-top: 19
+    margin-left: 8
+    image-source: /images/topbuttons/audio
+    image-clip: 0 0 20 20
+
+  Label
+    id: hint
+    anchors.left: indicator.right
+    anchors.verticalCenter: indicator.verticalCenter
+    margin-left: 9
+    text-auto-resize: true
+
+  Button
+    id: muteButton
+    anchors.right: parent.right
+    anchors.verticalCenter: indicator.verticalCenter
+    width: 99
+
+  Label
+    id: info
+    anchors.top: indicator.bottom
+    anchors.left: parent.left
+    anchors.right: parent.right
+    margin-top: 12
+    height: 34
+    text-wrap: true
+    text-align: center
+    color: #c5c5c5
+
+  HorizontalSeparator
+    anchors.left: parent.left
+    anchors.right: parent.right
+    anchors.bottom: closeButton.top
+    margin-bottom: 9
+
+  Button
+    id: joinButton
+    anchors.left: parent.left
+    anchors.bottom: parent.bottom
+    width: 98
+
+  Button
+    id: closeButton
+    !text: tr('Close')
+    anchors.right: parent.right
+    anchors.bottom: parent.bottom
+    width: 65

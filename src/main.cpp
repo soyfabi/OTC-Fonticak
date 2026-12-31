@@ -44,6 +44,7 @@
 #endif
 
 #ifndef ANDROID
+#include "client/voicebridge.h"
 #if ENABLE_DISCORD_RPC == 1
 #include "client/game.h"
 #include "client/localplayer.h"
@@ -87,6 +88,16 @@ void printHelp(const std::string& executableName)
     int main(const int argc, const char* argv[])
     {
         std::vector<std::string> args(argv, argv + argc);
+#if defined(_WIN64) && defined(FONTICAK_VOICE)
+        // A separate test build of the DLL implements the synthetic loopback probe.
+        if (args.size() == 2 && args[1] == "--voice-probe") {
+            const int result = g_voice.start();
+            if (result < 0) return 1;
+            const int probe = g_voice.call(6);
+            g_voice.call(5);
+            return probe;
+        }
+#endif
 
         // process args encoding
         g_platform.init(args);

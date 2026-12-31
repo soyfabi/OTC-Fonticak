@@ -27,6 +27,7 @@
 #include "const.h"
 #include "effect.h"
 #include "game.h"
+#include "voicebridge.h"
 #include "gameconfig.h"
 #include "item.h"
 #include "localplayer.h"
@@ -4119,6 +4120,14 @@ void ProtocolGame::parseExtendedOpcode(const InputMessagePtr& msg)
 {
     const uint8_t opcode = msg->getU8();
     const auto& buffer = msg->getString();
+#if defined(_WIN64) && defined(FONTICAK_VOICE)
+    // Short-lived grants are opaque to the Lua modules.
+    if (opcode == 155) {
+        if (g_game.isOnline() && g_game.getProtocolGame().get() == this)
+            g_voice.authorize(buffer);
+        return;
+    }
+#endif
 
     if (opcode == 0) {
         m_enableSendExtendedOpcode = true;
